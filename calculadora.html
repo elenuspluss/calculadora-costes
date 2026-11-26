@@ -86,6 +86,13 @@ label.f span.hint{font-weight:400}
 .save-note{font-size:13px;margin-top:8px}
 .chk-layout{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;align-items:start}
 .line.chk{grid-template-columns:minmax(0,1fr) 80px 120px 100px 30px}
+.sync-pill{border:1px solid var(--border);background:var(--surface);border-radius:20px;padding:4px 11px;font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap;color:var(--muted)}
+.sync-pill.ok{color:var(--c-profit)}
+.sync-pill.error,.sync-pill.conflict{color:var(--warn-text);background:var(--warn-bg);border-color:transparent}
+.conflict-box{background:var(--warn-bg);color:var(--warn-text);border-radius:10px;padding:12px 14px;margin-top:12px}
+.conflict-box .row{margin-top:10px;flex-wrap:wrap}
+ol.steps{padding-left:20px;margin:8px 0 12px}
+ol.steps li{margin-bottom:6px}
 .stock-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
 .stock-kpis .kpi{background:var(--surface);border:1px solid var(--border)}
 .st-table{width:100%;border-collapse:collapse}
@@ -212,6 +219,7 @@ table.bd .dot{display:inline-block;width:8px;height:8px;border-radius:2px;margin
       <button data-tab="ajustes">Ajustes</button>
     </nav>
     <div class="saved" id="saved">Guardado ✓</div>
+    <button class="sync-pill hidden" id="syncPill" title="Sincronización con GitHub"></button>
   </div>
 </header>
 
@@ -305,6 +313,9 @@ const ROUNDING = [
 /* ---------- estado ---------- */
 let storageOK = true;
 let state = load() || defaultState();
+// Lo que se sincroniza: todo menos el estado de la interfaz
+function dataOf(s){ const {tab, selected, savedAt, ...rest} = s; return rest; }
+let lastData = JSON.stringify(dataOf(state));
 
 function defaultState(){
   const cera = {id:uid(), name:'Cera de soja', unit:'kg', packQty:5, packPrice:32};
@@ -361,6 +372,8 @@ function newCheck(){ return {ivaIncl:true, lines:[{id:uid(), ref:'', qty:1, pric
 
 let savedTimer;
 function save(){
+  const d = JSON.stringify(dataOf(state));
+  if(d !== lastData){ lastData = d; state.savedAt = Date.now(); schedulePush(); }
   try{
     localStorage.setItem(KEY, JSON.stringify(state));
     const el = $('#saved'); el.textContent = 'Guardado ✓'; el.style.opacity = 1;
@@ -1318,12 +1331,15 @@ function renderSettings(){
       <p class="muted small">${state.products.length} productos · ${state.packs.length} packs · ${state.materials.length} materiales</p>
     </div>
 
+    <div class="card pad" id="syncCard"></div>
+
     <div class="card pad">
       <h2>Borrar todo</h2>
       <p class="muted small" style="margin-top:-6px">Elimina todos los productos, materiales y ajustes de este navegador y vuelve a los datos de ejemplo.</p>
       <button class="btn danger" data-act="reset">Borrar todos los datos</button>
     </div>`;
   updateFixedOut();
+  renderSyncCard();
 }
 function updateFixedOut(){
   const a = document.querySelector('[data-fout="total"]'), b = document.querySelector('[data-fout="unit"]');
@@ -1354,7 +1370,7 @@ $('#settings').addEventListener('click', e => {
   }
   if(act === 'import'){ $('#importFile').click(); }
   if(act === 'reset'){
-    if(!confirm('¿Seguro que quieres borrar TODOS los datos? Exporta antes una copia si quieres conservarlos.')) return;
+    if(!confirm('¿Seguro que quieres borrar TODOS los datos? Exporta antes una copia si quieres conservarlos.' + (sync.gistId ? '\n\nLa sincronización con GitHub está activa: también se borrarán en la nube y en tus otros dispositivos.' : ''))) return;
     state = defaultState(); state.tab = 'ajustes'; save(); renderSettings();
   }
 });
@@ -1374,10 +1390,190 @@ $('#importFile').addEventListener('change', e => {
   r.readAsText(file);
 });
 
+/* ---------- SINCRONIZACIÓN CON GITHUB (gist secreto) ---------- */
+const SYNC_KEY = 'calculadora-costes-sync';
+const GIST_FILE = 'calculadora-datos.json';
+const TOKEN_URL = 'https://github.com/settings/tokens/new?description=Calculadora%20de%20costes&scopes=gist';
+let sync = (() => { try{ return JSON.parse(localStorage.getItem(SYNC_KEY)) || {}; }catch(e){ return {}; } })();
+let syncState = 'off', syncMsg = '', syncReady = false, syncBusy = false, conflict = null, pushTimer;
+
+function saveSync(){ try{ localStorage.setItem(SYNC_KEY, JSON.stringify(sync)); }catch(e){} }
+function setSync(st, msg = ''){
+  syncState = st; syncMsg = msg;
+  const pill = $('#syncPill');
+  pill.classList.toggle('hidden', !sync.token);
+  pill.className = 'sync-pill ' + st + (sync.token ? '' : ' hidden');
+  pill.textContent = {syncing:'☁ Sincronizando…', ok:'☁ Sincronizado', error:'⚠ Sin sincronizar', conflict:'⚠ Revisa la sincronización', off:''}[st] || '';
+  pill.title = msg || 'Sincronización con GitHub';
+  renderSyncCard();
+}
+$('#syncPill').addEventListener('click', () => setTab('ajustes'));
+
+async function gh(path, opts = {}){
+  const r = await fetch('https://api.github.com' + path, {
+    ...opts, cache:'no-store',
+    headers:{'Authorization':'Bearer ' + sync.token, 'Accept':'application/vnd.github+json', ...(opts.body ? {'Content-Type':'application/json'} : {})}
+  });
+  if(r.status === 401) throw new Error('auth');
+  if(r.status === 404) throw new Error('notfound');
+  if(!r.ok) throw new Error('http ' + r.status);
+  return r.json();
+}
+function payload(){ return JSON.stringify({...dataOf(state), savedAt: state.savedAt || 0}); }
+async function readCloud(){
+  const g = await gh('/gists/' + sync.gistId);
+  const f = g.files && g.files[GIST_FILE]; if(!f) return null;
+  const txt = f.truncated ? await (await fetch(f.raw_url, {cache:'no-store'})).text() : f.content;
+  const d = JSON.parse(txt);
+  return valid(d) ? normalize(d) : null;
+}
+function syncError(e){
+  syncBusy = false;
+  if(e.message === 'auth') setSync('error', 'El token no es válido o ha caducado. Crea uno nuevo y vuelve a conectar.');
+  else if(e.message === 'notfound') setSync('error', 'No se encuentra el archivo de datos en GitHub. Desconecta y vuelve a conectar.');
+  else setSync('error', 'Sin conexión con GitHub. Los cambios se guardan en este dispositivo y se subirán al volver la conexión.');
+}
+function applyCloud(cloud){
+  state = normalize({...cloud, tab: state.tab, selected: state.selected});
+  ensureSelected();
+  lastData = JSON.stringify(dataOf(state));
+  try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){}
+  sync.cloudAt = cloud.savedAt || 0; saveSync();
+  setTab(state.tab || 'productos');
+}
+function schedulePush(){
+  if(!sync.token || !sync.gistId) return;
+  clearTimeout(pushTimer); pushTimer = setTimeout(push, 2000);
+}
+async function push(){
+  if(!sync.token || !sync.gistId || !syncReady || conflict) return;
+  if(syncBusy){ schedulePush(); return; }
+  syncBusy = true; setSync('syncing');
+  try{
+    const cloud = await readCloud();
+    const cAt = cloud ? (cloud.savedAt || 0) : 0;
+    if(cloud && cAt > (sync.cloudAt || 0) && cAt !== state.savedAt){
+      conflict = {cloud}; syncBusy = false; setSync('conflict', 'Hay cambios en otro dispositivo y en este.'); return;
+    }
+    await gh('/gists/' + sync.gistId, {method:'PATCH', body: JSON.stringify({files:{[GIST_FILE]:{content: payload()}}})});
+    sync.cloudAt = state.savedAt || 0; sync.lastSync = Date.now(); saveSync();
+    syncBusy = false; setSync('ok');
+  }catch(e){ syncError(e); }
+}
+async function pull(){
+  if(!sync.token || !sync.gistId || syncBusy || conflict) return;
+  syncBusy = true; setSync('syncing');
+  try{
+    const cloud = await readCloud();
+    const cAt = cloud ? (cloud.savedAt || 0) : 0, lAt = state.savedAt || 0;
+    syncBusy = false; syncReady = true;
+    if(cloud && cAt > lAt){
+      if(lAt > (sync.cloudAt || 0)){ conflict = {cloud}; setSync('conflict', 'Hay cambios en otro dispositivo y en este.'); return; }
+      applyCloud(cloud); toast('Datos actualizados desde GitHub.');
+    } else if(lAt > cAt || !cloud){ return push(); }
+    sync.lastSync = Date.now(); saveSync(); setSync('ok');
+  }catch(e){ syncError(e); }
+}
+async function connect(token){
+  sync = {token: token.trim()}; syncReady = false; conflict = null;
+  syncBusy = true; setSync('syncing', 'Conectando…');
+  try{
+    const user = await gh('/user'); sync.login = user.login;
+    let found = null;
+    for(let page = 1; page <= 10 && !found; page++){
+      const list = await gh('/gists?per_page=100&page=' + page);
+      found = list.find(g => g.files && g.files[GIST_FILE]);
+      if(list.length < 100) break;
+    }
+    if(found){
+      sync.gistId = found.id; saveSync();
+      const cloud = await readCloud();
+      syncBusy = false; syncReady = true;
+      if(!cloud){ return push(); }
+      if(!state.savedAt){ applyCloud(cloud); sync.lastSync = Date.now(); saveSync(); setSync('ok'); toast('Conectado. Datos cargados desde GitHub.'); return; }
+      conflict = {cloud, first:true}; setSync('conflict', 'Ya hay datos guardados en GitHub.'); return;
+    }
+    if(!state.savedAt){ state.savedAt = Date.now(); try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} }
+    const g = await gh('/gists', {method:'POST', body: JSON.stringify({
+      description:'Datos de la calculadora de costes y PVP (no borrar)', public:false,
+      files:{[GIST_FILE]:{content: payload()}}})});
+    sync.gistId = g.id; sync.cloudAt = state.savedAt; sync.lastSync = Date.now(); saveSync();
+    syncBusy = false; syncReady = true; setSync('ok'); toast('Conectado. Tus datos ya están en GitHub.');
+  }catch(e){
+    const keep = e.message !== 'auth';
+    syncError(e);
+    if(!keep){ sync = {}; saveSync(); setSync('error', 'El token no es válido. Revisa que lo has copiado entero y que tiene el permiso «gist».'); }
+  }
+}
+function resolveConflict(useCloud){
+  const c = conflict; if(!c) return;
+  conflict = null; syncReady = true;
+  if(useCloud){ applyCloud(c.cloud); sync.lastSync = Date.now(); saveSync(); setSync('ok'); toast('Usando los datos de GitHub.'); }
+  else { sync.cloudAt = c.cloud.savedAt || 0; if(!state.savedAt) state.savedAt = Date.now(); state.savedAt = Math.max(state.savedAt, sync.cloudAt + 1); save(); push(); }
+}
+
+function renderSyncCard(){
+  const el = document.getElementById('syncCard'); if(!el) return;
+  const when = t => t ? new Date(t).toLocaleString('es-ES', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}) : '—';
+  if(!sync.token){
+    el.innerHTML = `
+      <h2>Guardar en la nube (GitHub)</h2>
+      <p class="muted small" style="margin-top:-6px">Gratis. Tus datos se guardan en un archivo secreto de tu cuenta de GitHub y se comparten entre tu ordenador, tu móvil y cualquier navegador donde conectes.</p>
+      <ol class="steps small">
+        <li><a href="${TOKEN_URL}" target="_blank" rel="noopener" style="color:var(--accent);font-weight:600">Crea un token en GitHub</a> (se abre con todo rellenado). Elige la caducidad que quieras (por ejemplo «No expiration») y pulsa <b>Generate token</b>.</li>
+        <li>Copia el token (empieza por <code>ghp_</code>) y pégalo aquí. Hazlo una vez en cada dispositivo.</li>
+      </ol>
+      <div class="row">
+        <input type="password" id="syncToken" placeholder="Pega aquí tu token" autocomplete="off" style="flex:1">
+        <button class="btn primary" data-sync="connect">Conectar</button>
+      </div>
+      ${syncState === 'error' ? `<div class="warn">${esc(syncMsg)}</div>` : ''}
+      <p class="muted small" style="margin-bottom:0">El token se guarda solo en este navegador y solo da acceso a tus gists. El archivo no aparece en tu perfil, pero quien tuviera su enlace exacto podría verlo.</p>`;
+    return;
+  }
+  const c = conflict && conflict.cloud;
+  el.innerHTML = `
+    <h2>Guardar en la nube (GitHub)</h2>
+    <p class="small" style="margin-top:-6px">Conectado como <b>@${esc(sync.login || '')}</b>.
+      ${{ok:'<span class="pos">Todo sincronizado.</span>', syncing:'<span class="muted">Sincronizando…</span>'}[syncState] || ''}</p>
+    ${syncState === 'error' ? `<div class="warn">${esc(syncMsg)}</div>` : ''}
+    ${c ? `<div class="conflict-box small">
+      <b>${conflict.first ? 'Ya tienes datos guardados en GitHub.' : 'Has cambiado datos en otro dispositivo y también en este.'}</b> ¿Cuáles quieres conservar?<br>
+      • GitHub: ${c.products.length} productos, ${c.packs.length} packs, ${c.materials.length} materiales (guardado ${when(c.savedAt)}).<br>
+      • Este dispositivo: ${state.products.length} productos, ${state.packs.length} packs, ${state.materials.length} materiales (guardado ${when(state.savedAt)}).
+      <div class="row">
+        <button class="btn primary sm" data-sync="useCloud">Usar los de GitHub</button>
+        <button class="btn sm" data-sync="useLocal">Usar los de este dispositivo</button>
+      </div>
+      <div style="margin-top:8px">Los que no elijas se perderán. Si dudas, exporta antes una copia.</div>
+    </div>` : ''}
+    <p class="muted small">Última sincronización: ${when(sync.lastSync)}. Los cambios se suben solos a los 2 segundos.</p>
+    <div class="row" style="flex-wrap:wrap">
+      <button class="btn sm" data-sync="now">Sincronizar ahora</button>
+      ${sync.gistId ? `<a class="btn sm" href="https://gist.github.com/${esc(sync.login || '')}/${esc(sync.gistId)}" target="_blank" rel="noopener" style="text-decoration:none">Ver en GitHub</a>` : ''}
+      <button class="btn sm danger" data-sync="disconnect">Desconectar este dispositivo</button>
+    </div>`;
+}
+$('#settings').addEventListener('click', e => {
+  const b = e.target.closest('[data-sync]'); if(!b) return;
+  const a = b.dataset.sync;
+  if(a === 'connect'){ const v = $('#syncToken').value.trim(); if(!v){ $('#syncToken').focus(); return; } connect(v); }
+  if(a === 'now'){ syncReady ? push().then(pull) : pull(); }
+  if(a === 'useCloud') resolveConflict(true);
+  if(a === 'useLocal') resolveConflict(false);
+  if(a === 'disconnect'){
+    if(!confirm('¿Desconectar este dispositivo? Los datos siguen en GitHub y en este navegador, pero dejarán de sincronizarse aquí.')) return;
+    sync = {}; saveSync(); conflict = null; syncReady = false; setSync('off');
+  }
+});
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') pull(); });
+window.addEventListener('online', () => pull());
+
 /* ---------- inicio ---------- */
 if(!storageOK) $('#storageBanner').classList.remove('hidden');
 ensureSelected();
 setTab(state.tab || 'productos');
+if(sync.token){ setSync('syncing'); pull(); }
 })();
 </script>
 </body>
