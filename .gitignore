@@ -1,0 +1,3 @@
+# Copias de seguridad con datos personales: no se suben
+*.json
+.DS_Store

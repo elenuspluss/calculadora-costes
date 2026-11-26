@@ -1,0 +1,1384 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calculadora de costes y PVP</title>
+<style>
+:root{
+  --bg:#f5f4f0; --surface:#ffffff; --surface2:#f0eee8; --text:#1e1d1a; --muted:#6c6961;
+  --border:#e1ded6; --accent:#2f6f5e; --accent-text:#ffffff; --accent-weak:#e2efe9;
+  --danger:#b3412f; --warn-bg:#fff4e0; --warn-text:#7a4b00;
+  --c-mat:#4f7cac; --c-lab:#d08a3e; --c-pack:#8a6fb0; --c-fix:#9b978d; --c-profit:#2f9e6e;
+  --radius:12px; --shadow:0 1px 2px rgba(0,0,0,.04),0 2px 8px rgba(0,0,0,.04);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#151513; --surface:#1f1f1c; --surface2:#2a2925; --text:#ecebe6; --muted:#a3a098;
+    --border:#36352f; --accent:#62b89f; --accent-text:#0f1f1a; --accent-weak:#1f3a32;
+    --danger:#e47d68; --warn-bg:#3a2c12; --warn-text:#f3c97a;
+    --c-mat:#6d9bd0; --c-lab:#e0a25c; --c-pack:#a68ccc; --c-fix:#8a877f; --c-profit:#4cc28d;
+    --shadow:none;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--text);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--border)}
+.bar{max-width:1400px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.brand{font-weight:700;font-size:17px;margin-right:auto}
+.brand small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+nav{display:flex;gap:4px;background:var(--surface2);padding:4px;border-radius:10px;max-width:100%;overflow-x:auto}
+nav button{white-space:nowrap;border:0;background:transparent;padding:6px 14px;border-radius:7px;cursor:pointer;color:var(--muted);font-weight:600}
+nav button.on{background:var(--surface);color:var(--text);box-shadow:var(--shadow)}
+.saved{font-size:12px;color:var(--muted);min-width:80px;text-align:right;transition:opacity .3s}
+main{max-width:1400px;margin:0 auto;padding:16px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow)}
+.pad{padding:16px}
+h2{font-size:16px;margin:0 0 12px}
+h3{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:0 0 10px;font-weight:700}
+.muted{color:var(--muted)}
+.small{font-size:12.5px}
+.hidden{display:none!important}
+
+input[type=text],input:not([type]),select,textarea{
+  background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:7px 9px;width:100%;min-width:0;
+}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:transparent}
+textarea{resize:vertical;min-height:54px}
+input.num{text-align:right;font-variant-numeric:tabular-nums}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--muted);font-weight:600}
+label.f span.hint{font-weight:400}
+.suffix{position:relative}
+.suffix input{padding-right:46px}
+.suffix i{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-style:normal;color:var(--muted);font-size:13px;pointer-events:none}
+
+.btn{border:1px solid var(--border);background:var(--surface);padding:7px 12px;border-radius:8px;cursor:pointer;font-weight:600;white-space:nowrap}
+.btn:hover{background:var(--surface2)}
+.btn.primary{background:var(--accent);color:var(--accent-text);border-color:var(--accent)}
+.btn.primary:hover{filter:brightness(1.07)}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn.danger{color:var(--danger)}
+.btn.sm{padding:4px 9px;font-size:13px}
+.icon-btn{border:0;background:transparent;cursor:pointer;color:var(--muted);width:30px;height:30px;border-radius:7px;font-size:18px;line-height:1;flex:none}
+.icon-btn:hover{background:var(--surface2);color:var(--danger)}
+.row{display:flex;gap:8px;align-items:center}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+
+/* Productos */
+.prod-layout{display:grid;grid-template-columns:250px minmax(0,1fr) 340px;gap:16px;align-items:start}
+.plist{position:sticky;top:76px;max-height:calc(100vh - 92px);display:flex;flex-direction:column}
+.plist .top{padding:12px;display:flex;flex-direction:column;gap:8px;border-bottom:1px solid var(--border)}
+.plist ul{list-style:none;margin:0;padding:6px;overflow:auto}
+.plist li{padding:9px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;gap:8px}
+.plist li:hover{background:var(--surface2)}
+.plist li.on{background:var(--accent-weak)}
+.plist li b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plist li span{font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px;white-space:nowrap}
+.plist li.grp{cursor:default;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);padding:10px 10px 4px}
+.plist li.grp:hover{background:transparent}
+.plist .top .row .btn{flex:1}
+.badge{display:inline-block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;background:var(--accent-weak);color:var(--accent);padding:2px 8px;border-radius:20px;vertical-align:middle}
+.line.pk{grid-template-columns:minmax(0,1fr) 90px 92px 30px}
+.save-note{font-size:13px;margin-top:8px}
+.chk-layout{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;align-items:start}
+.line.chk{grid-template-columns:minmax(0,1fr) 80px 120px 100px 30px}
+.stock-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.stock-kpis .kpi{background:var(--surface);border:1px solid var(--border)}
+.st-table{width:100%;border-collapse:collapse}
+.st-table th{font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;text-align:left;padding:0 6px 8px;font-weight:600;white-space:nowrap}
+.st-table td{padding:6px;vertical-align:middle}
+.st-table tr+tr td{border-top:1px solid var(--border)}
+.st-table .r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.st-table input.num{width:96px}
+.st-table tr.low td:first-child b{color:var(--danger)}
+.pill{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:20px;background:var(--warn-bg);color:var(--warn-text);margin-left:6px;white-space:nowrap}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;pointer-events:none;transition:.25s;z-index:20;max-width:calc(100% - 32px)}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.seg{display:inline-flex;background:var(--surface2);padding:3px;border-radius:9px;gap:2px}
+.seg button{border:0;background:transparent;padding:5px 12px;border-radius:7px;cursor:pointer;color:var(--muted);font-weight:600;font-size:13px}
+.seg button.on{background:var(--surface);color:var(--text);box-shadow:var(--shadow)}
+.editor{display:flex;flex-direction:column;gap:16px}
+.sec-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:10px}
+.sec-head h3{margin:0}
+.sec-total{font-variant-numeric:tabular-nums;font-weight:700}
+.lines{display:flex;flex-direction:column;gap:6px}
+.line{display:grid;grid-template-columns:minmax(0,1fr) 90px 72px 92px 30px;gap:6px;align-items:center}
+.line.pack{grid-template-columns:minmax(0,1fr) 110px 30px}
+.line .cost{text-align:right;font-variant-numeric:tabular-nums;font-size:14px}
+.line-head{font-size:11.5px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.03em}
+.empty-note{padding:12px;border:1px dashed var(--border);border-radius:8px;color:var(--muted);font-size:13.5px}
+.check{display:flex;gap:8px;align-items:center;cursor:pointer}
+.check input{width:18px;height:18px;accent-color:var(--accent)}
+.title-input{font-size:20px;font-weight:700;border-color:transparent!important;padding-left:6px;background:transparent!important}
+.title-input:hover{border-color:var(--border)!important}
+.toolbar{display:flex;gap:6px;flex-wrap:wrap}
+
+/* Resultados */
+.results{position:sticky;top:76px}
+.pvp{padding:18px 16px;border-bottom:1px solid var(--border)}
+.pvp .lbl{font-size:12.5px;color:var(--muted);font-weight:600}
+.pvp .big{font-size:38px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.1;margin:4px 0}
+.stack{display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--surface2);margin:14px 0 8px;gap:2px}
+.stack div{height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--muted)}
+.legend span::before{content:"";display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--c);margin-right:5px}
+table.bd{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+table.bd td,table.bd th{padding:6px 0;text-align:right;font-size:14px}
+table.bd th{font-size:11.5px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.03em}
+table.bd td:first-child,table.bd th:first-child{text-align:left}
+table.bd tr.tot td{border-top:1px solid var(--border);font-weight:700;padding-top:8px}
+table.bd .dot{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.kpi{background:var(--surface2);border-radius:9px;padding:10px 12px}
+.kpi .v{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums}
+.kpi .k{font-size:12px;color:var(--muted)}
+.pos{color:var(--c-profit)} .neg{color:var(--danger)}
+.warn{background:var(--warn-bg);color:var(--warn-text);border-radius:8px;padding:9px 11px;font-size:13px;margin-top:10px}
+
+/* Materiales */
+.mat-table{width:100%;border-collapse:collapse}
+.mat-table th{font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;text-align:left;padding:0 6px 8px;font-weight:600}
+.mat-table td{padding:4px 6px;vertical-align:middle}
+.mat-table td.r,.mat-table th.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mat-table tr+tr td{border-top:1px solid var(--border)}
+.fixed-line{display:grid;grid-template-columns:minmax(0,1fr) 130px 30px;gap:6px;align-items:center}
+.stat{display:flex;justify-content:space-between;align-items:baseline;padding:10px 12px;background:var(--surface2);border-radius:9px;margin-top:12px}
+.stat b{font-size:18px;font-variant-numeric:tabular-nums}
+.banner{background:var(--warn-bg);color:var(--warn-text);padding:10px 16px;text-align:center;font-size:14px}
+.settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+
+#print{display:none}
+
+@media (max-width:1180px){
+  .prod-layout{grid-template-columns:230px minmax(0,1fr)}
+  .results{grid-column:2;position:static}
+}
+@media (max-width:780px){
+  .prod-layout{grid-template-columns:minmax(0,1fr)}
+  .results{grid-column:auto}
+  .plist{position:static;max-height:260px}
+  .grid3,.grid4,.settings-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .line{grid-template-columns:minmax(0,1fr) 70px 64px 30px}
+  .line .cost{grid-column:1 / span 3;text-align:right;font-size:12.5px;color:var(--muted);margin-top:-4px}
+  .line.mat .cost{order:5}
+  .line.pk{grid-template-columns:minmax(0,1fr) 80px 30px}
+  .line.pk .cost{grid-column:1 / span 2;order:5}
+  .chk-layout{grid-template-columns:minmax(0,1fr)}
+  .stock-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .line.chk{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 30px}
+  .line.chk select{grid-column:1 / span 3}
+  .line.chk .cost{grid-column:1 / span 3;order:5}
+  .line-head{display:none!important}
+  .mat-scroll{overflow-x:auto}
+  .mat-table{min-width:640px}
+  .pvp .big{font-size:32px}
+}
+@media (max-width:480px){
+  .settings-grid,.grid3,.grid4{grid-template-columns:minmax(0,1fr)}
+  nav button{padding:6px 10px}
+}
+
+@media print{
+  body{background:#fff;color:#000}
+  header,main,.banner{display:none!important}
+  #print{display:block;padding:0;font-size:12pt}
+  #print h1{font-size:20pt;margin:0 0 4pt}
+  #print h2{font-size:12pt;margin:16pt 0 6pt;border-bottom:1px solid #999;padding-bottom:3pt;text-transform:uppercase;letter-spacing:.04em}
+  #print table{width:100%;border-collapse:collapse}
+  #print td,#print th{padding:4pt 2pt;text-align:right;border-bottom:1px solid #ddd;font-size:11pt}
+  #print th{font-size:9pt;text-transform:uppercase;color:#555}
+  #print td:first-child,#print th:first-child{text-align:left}
+  #print tr.tot td{font-weight:700;border-top:1.5px solid #000;border-bottom:0}
+  #print .pvpbox{border:2px solid #000;padding:10pt 14pt;margin-top:14pt;display:flex;justify-content:space-between;align-items:center}
+  #print .pvpbox .big{font-size:24pt;font-weight:800}
+  #print .meta{color:#555;font-size:10pt}
+}
+</style>
+</head>
+<body>
+<div id="storageBanner" class="banner hidden">⚠️ Tu navegador no permite guardar datos para este archivo. Usa <b>Ajustes → Exportar copia</b> antes de cerrar para no perder nada.</div>
+<header>
+  <div class="bar">
+    <div class="brand">Calculadora de costes y PVP<small>Escandallo de productos</small></div>
+    <nav id="tabs">
+      <button data-tab="productos">Productos</button>
+      <button data-tab="comprobar">Comprobar venta</button>
+      <button data-tab="stock">Stock</button>
+      <button data-tab="materiales">Materiales</button>
+      <button data-tab="ajustes">Ajustes</button>
+    </nav>
+    <div class="saved" id="saved">Guardado ✓</div>
+  </div>
+</header>
+
+<main>
+  <!-- PRODUCTOS -->
+  <section id="tab-productos">
+    <div class="prod-layout">
+      <aside class="card plist">
+        <div class="top">
+          <div class="row">
+            <button class="btn primary" id="addProd">+ Producto</button>
+            <button class="btn" id="addPackBtn">+ Pack</button>
+          </div>
+          <input id="search" placeholder="Buscar producto…" autocomplete="off">
+        </div>
+        <ul id="plist"></ul>
+      </aside>
+      <section class="editor" id="editor"></section>
+      <aside class="card results" id="results"></aside>
+    </div>
+  </section>
+
+  <!-- COMPROBAR VENTA -->
+  <section id="tab-comprobar" class="hidden">
+    <div class="chk-layout">
+      <section class="editor" id="chkEditor"></section>
+      <aside class="card results" id="chkResults"></aside>
+    </div>
+  </section>
+
+  <!-- STOCK -->
+  <section id="tab-stock" class="hidden"></section>
+
+  <!-- MATERIALES -->
+  <section id="tab-materiales" class="hidden">
+    <div class="card pad">
+      <div class="sec-head">
+        <div>
+          <h2 style="margin:0">Catálogo de materiales</h2>
+          <div class="muted small">Indica cómo lo compras (cantidad del envase y precio). Si cambias un precio aquí, se actualizan todos los productos que lo usan.</div>
+        </div>
+        <button class="btn primary" id="addMat">+ Material</button>
+      </div>
+      <div class="mat-scroll">
+        <table class="mat-table" id="matTable"></table>
+      </div>
+    </div>
+  </section>
+
+  <!-- AJUSTES -->
+  <section id="tab-ajustes" class="hidden">
+    <div class="settings-grid" id="settings"></div>
+  </section>
+</main>
+
+<div id="print"></div>
+<div class="toast" id="toast" role="status"></div>
+<input type="file" id="importFile" accept=".json,application/json" class="hidden">
+
+<script>
+(() => {
+'use strict';
+const KEY = 'calculadora-costes-pvp-v1';
+
+/* ---------- utilidades ---------- */
+const $ = s => document.querySelector(s);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const fmtEur = new Intl.NumberFormat('es-ES', {style:'currency', currency:'EUR'});
+const fmtEurFine = new Intl.NumberFormat('es-ES', {style:'currency', currency:'EUR', minimumFractionDigits:2, maximumFractionDigits:4});
+const eur = n => isFinite(n) ? fmtEur.format(n) : '—';
+const eurFine = n => isFinite(n) ? (Math.abs(n) < 1 && n !== 0 ? fmtEurFine.format(n) : fmtEur.format(n)) : '—';
+const pct = n => isFinite(n) ? n.toLocaleString('es-ES', {maximumFractionDigits:1}) + ' %' : '—';
+const x = n => isFinite(n) ? '×' + n.toLocaleString('es-ES', {maximumFractionDigits:2}) : '—';
+const num = v => { const n = parseFloat(String(v ?? '').replace(/\s/g, '').replace(',', '.')); return isFinite(n) ? n : 0; };
+const show = n => (n === '' || n == null) ? '' : String(+(+n).toFixed(6)).replace('.', ',');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const UNITS = {
+  kg:{fam:'peso', f:1000}, g:{fam:'peso', f:1},
+  l:{fam:'vol', f:1000},  ml:{fam:'vol', f:1},
+  m:{fam:'long', f:100},  cm:{fam:'long', f:1},
+  ud:{fam:'ud', f:1}
+};
+const REF = {peso:'kg', vol:'l', long:'m', ud:'ud'};
+const famUnits = fam => Object.keys(UNITS).filter(u => UNITS[u].fam === fam);
+const ROUNDING = [
+  ['none', 'Sin redondeo'], ['005', 'Al 0,05 € superior'], ['050', 'Al 0,50 € superior'],
+  ['090', 'Terminado en ,90'], ['099', 'Terminado en ,99'], ['1', 'Al euro superior']
+];
+
+/* ---------- estado ---------- */
+let storageOK = true;
+let state = load() || defaultState();
+
+function defaultState(){
+  const cera = {id:uid(), name:'Cera de soja', unit:'kg', packQty:5, packPrice:32};
+  const aceite = {id:uid(), name:'Aceite esencial lavanda', unit:'ml', packQty:100, packPrice:14};
+  const mecha = {id:uid(), name:'Mecha de algodón', unit:'ud', packQty:100, packPrice:7};
+  const tarro = {id:uid(), name:'Tarro de cristal 200 ml', unit:'ud', packQty:24, packPrice:30};
+  const settings = {hourlyRate:15, iva:21, margin:60, unitsPerMonth:200,
+    fixed:[{id:uid(), name:'Alquiler / taller', amount:150}, {id:uid(), name:'Luz y agua', amount:40}, {id:uid(), name:'Web y software', amount:25}]};
+  const ex = {
+    id:uid(), name:'Vela aromática (ejemplo)', batch:12, notes:'Producto de ejemplo: edítalo o bórralo.',
+    items:[
+      {id:uid(), mat:cera.id, qty:2, unit:'kg'},
+      {id:uid(), mat:aceite.id, qty:120, unit:'ml'},
+      {id:uid(), mat:mecha.id, qty:12, unit:'ud'},
+      {id:uid(), mat:tarro.id, qty:12, unit:'ud'}
+    ],
+    waste:5, hours:1, minutes:30, rate:15,
+    pack:[{id:uid(), name:'Etiqueta', cost:0.25}, {id:uid(), name:'Caja + papel seda', cost:0.80}],
+    includeFixed:true, mode:'margin', margin:60, mult:2.5, iva:21, rounding:'090', updated:Date.now()
+  };
+  return {version:1, settings, materials:[cera, aceite, mecha, tarro], products:[ex], packs:[], check:newCheck(), selected:ex.id, tab:'productos'};
+}
+
+function newPack(){
+  const s = state.settings, m = s.margin;
+  return {id:uid(), type:'pack', name:'Nuevo pack', notes:'', items:[], hours:0, minutes:0, rate:s.hourlyRate,
+    pack:[], basis:'discount', discount:10, mode:'margin', margin:m, mult: m < 100 ? +(1/(1 - m/100)).toFixed(2) : 2,
+    iva:s.iva, rounding:'none', updated:Date.now()};
+}
+
+function newProduct(name){
+  const s = state.settings, m = s.margin;
+  return {id:uid(), name: name || 'Nuevo producto', batch:1, notes:'', items:[], waste:0,
+    hours:0, minutes:0, rate:s.hourlyRate, pack:[], includeFixed:true,
+    mode:'margin', margin:m, mult: m < 100 ? +(1/(1 - m/100)).toFixed(2) : 2,
+    iva:s.iva, rounding:'none', updated:Date.now()};
+}
+
+function load(){
+  try{
+    const raw = localStorage.getItem(KEY);
+    if(!raw) return null;
+    const d = JSON.parse(raw);
+    return valid(d) ? normalize(d) : null;
+  }catch(e){ storageOK = false; return null; }
+}
+function valid(d){ return d && Array.isArray(d.products) && Array.isArray(d.materials) && d.settings; }
+function normalize(d){
+  if(!Array.isArray(d.packs)) d.packs = [];
+  if(!d.check) d.check = newCheck();
+  return d;
+}
+function newCheck(){ return {ivaIncl:true, lines:[{id:uid(), ref:'', qty:1, price:0}], extras:[]}; }
+
+let savedTimer;
+function save(){
+  try{
+    localStorage.setItem(KEY, JSON.stringify(state));
+    const el = $('#saved'); el.textContent = 'Guardado ✓'; el.style.opacity = 1;
+    clearTimeout(savedTimer); savedTimer = setTimeout(() => el.style.opacity = .5, 1200);
+  }catch(e){
+    storageOK = false; $('#storageBanner').classList.remove('hidden');
+    $('#saved').textContent = 'No guardado';
+  }
+}
+function ensureSelected(){
+  if(!cur()) state.selected = state.products[0]?.id || state.packs[0]?.id || null;
+}
+const cur = () => state.products.find(p => p.id === state.selected) || state.packs.find(p => p.id === state.selected);
+const isPack = p => !!p && p.type === 'pack';
+const matById = id => state.materials.find(m => m.id === id);
+const prodById = id => state.products.find(p => p.id === id);
+const packsUsing = id => state.packs.filter(k => k.items.some(it => it.prod === id));
+
+/* ---------- cálculo ---------- */
+function matPriceBase(m){ const q = num(m.packQty) * (UNITS[m.unit]?.f || 1); return q > 0 ? num(m.packPrice) / q : 0; }
+function matPriceRef(m){ const fam = UNITS[m.unit]?.fam || 'ud'; return matPriceBase(m) * UNITS[REF[fam]].f; }
+function lineUnit(it){
+  const m = matById(it.mat); if(!m) return it.unit;
+  return (UNITS[it.unit] && UNITS[it.unit].fam === UNITS[m.unit].fam) ? it.unit : m.unit;
+}
+function lineCost(it){ const m = matById(it.mat); if(!m) return 0; return num(it.qty) * UNITS[lineUnit(it)].f * matPriceBase(m); }
+function fixedTotal(){ return state.settings.fixed.reduce((s, f) => s + num(f.amount), 0); }
+function fixedPerUnit(){ const u = num(state.settings.unitsPerMonth); return u > 0 ? fixedTotal() / u : 0; }
+function roundPrice(g, r){
+  if(!isFinite(g) || g <= 0) return g;
+  const e = 1e-9;
+  switch(r){
+    case '005': return Math.ceil(g*20 - e) / 20;
+    case '050': return Math.ceil(g*2 - e) / 2;
+    case '090': return Math.ceil(g - .90 - e) + .90;
+    case '099': return Math.ceil(g - .99 - e) + .99;
+    case '1':   return Math.ceil(g - e);
+    default:    return g;
+  }
+}
+function calc(p){
+  const batch = Math.max(1, num(p.batch) || 1);
+  const matRaw = p.items.reduce((s, it) => s + lineCost(it), 0);
+  const matB = matRaw * (1 + num(p.waste)/100);
+  const laborB = (num(p.hours) + num(p.minutes)/60) * num(p.rate);
+  const mat = matB / batch, labor = laborB / batch;
+  const pack = p.pack.reduce((s, it) => s + num(it.cost), 0);
+  const fixed = p.includeFixed ? fixedPerUnit() : 0;
+  const cost = mat + labor + pack + fixed;
+  const iva = num(p.iva) / 100;
+  let net = p.mode === 'mult' ? cost * num(p.mult) : (num(p.margin) < 100 ? cost / (1 - num(p.margin)/100) : NaN);
+  const grossRaw = net * (1 + iva);
+  const gross = roundPrice(grossRaw, p.rounding);
+  net = gross / (1 + iva);
+  const profit = net - cost;
+  return {batch, matRaw, matB, mat, laborB, labor, pack, fixed, cost, costBatch: cost*batch,
+    net, ivaAmt: gross - net, gross, grossRaw, profit, profitBatch: profit*batch,
+    margin: net > 0 ? profit/net*100 : NaN, markup: cost > 0 ? net/cost : NaN};
+}
+
+/* Packs: coste = coste unitario de cada producto × cantidad + montaje + packaging del pack */
+function packLine(it){
+  const pr = prodById(it.prod); if(!pr) return {cost:0, gross:0, profit:0};
+  const c = calc(pr), q = num(it.qty);
+  return {cost: c.cost*q, gross: c.gross*q, profit: c.profit*q};
+}
+function calcPack(k){
+  const lines = k.items.map(packLine);
+  const items = lines.reduce((s, l) => s + l.cost, 0);
+  const sumGross = lines.reduce((s, l) => s + l.gross, 0);
+  const sepProfit = lines.reduce((s, l) => s + l.profit, 0);
+  const labor = (num(k.hours) + num(k.minutes)/60) * num(k.rate);
+  const pack = k.pack.reduce((s, it) => s + num(it.cost), 0);
+  const cost = items + labor + pack;
+  const iva = num(k.iva) / 100;
+  let grossRaw;
+  if(k.basis === 'discount') grossRaw = sumGross * (1 - num(k.discount)/100);
+  else {
+    const n = k.mode === 'mult' ? cost * num(k.mult) : (num(k.margin) < 100 ? cost / (1 - num(k.margin)/100) : NaN);
+    grossRaw = n * (1 + iva);
+  }
+  const gross = roundPrice(grossRaw, k.rounding);
+  const net = gross / (1 + iva);
+  const profit = net - cost;
+  return {items, sumGross, sepProfit, labor, pack, cost, net, gross, grossRaw, ivaAmt: gross - net, profit,
+    margin: net > 0 ? profit/net*100 : NaN, markup: cost > 0 ? net/cost : NaN,
+    saving: sumGross - gross, savingPct: sumGross > 0 ? (sumGross - gross)/sumGross*100 : NaN};
+}
+const calcAny = p => isPack(p) ? calcPack(p) : calc(p);
+
+/* ---------- pestañas ---------- */
+function setTab(t){
+  state.tab = t;
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  ['productos', 'comprobar', 'stock', 'materiales', 'ajustes'].forEach(k => $('#tab-' + k).classList.toggle('hidden', k !== t));
+  if(t === 'productos') renderProducts();
+  if(t === 'stock') renderStock();
+  if(t === 'comprobar') renderCheck();
+  if(t === 'materiales') renderMaterials();
+  if(t === 'ajustes') renderSettings();
+  save();
+}
+$('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if(b) setTab(b.dataset.tab); });
+
+/* ---------- PRODUCTOS ---------- */
+function renderProducts(){ renderPlist(); renderEditor(); renderResults(); }
+
+function renderPlist(){
+  const q = $('#search').value.trim().toLowerCase();
+  const f = arr => arr.filter(p => p.name.toLowerCase().includes(q));
+  const li = p => `<li data-id="${p.id}" class="${p.id === state.selected ? 'on' : ''}"><b>${esc(p.name) || '<i>Sin nombre</i>'}</b><span>${eur(calcAny(p).gross)}</span></li>`;
+  const prods = f(state.products), packs = f(state.packs);
+  let h = '';
+  if(prods.length) h += `<li class="grp">Productos</li>` + prods.map(li).join('');
+  if(packs.length) h += `<li class="grp">Packs</li>` + packs.map(li).join('');
+  $('#plist').innerHTML = h || `<li class="muted small" style="cursor:default">${state.products.length + state.packs.length ? 'Sin resultados' : 'Aún no hay productos'}</li>`;
+}
+$('#plist').addEventListener('click', e => {
+  const li = e.target.closest('li[data-id]'); if(!li) return;
+  state.selected = li.dataset.id; save(); renderProducts();
+});
+$('#search').addEventListener('input', renderPlist);
+$('#addProd').addEventListener('click', () => {
+  const p = newProduct(); state.products.unshift(p); state.selected = p.id; $('#search').value = '';
+  save(); renderProducts();
+  const t = $('#editor .title-input'); if(t){ t.focus(); t.select(); }
+});
+$('#addPackBtn').addEventListener('click', () => {
+  const k = newPack(); state.packs.unshift(k); state.selected = k.id; $('#search').value = '';
+  save(); renderProducts();
+  const t = $('#editor .title-input'); if(t){ t.focus(); t.select(); }
+});
+
+function numInput(field, val, opts = {}){
+  return `<div class="${opts.suffix ? 'suffix' : ''}"><input class="num" inputmode="decimal" data-f="${field}" data-num value="${esc(show(val))}" ${opts.ph ? `placeholder="${esc(opts.ph)}"` : ''} aria-label="${esc(opts.label || field)}">${opts.suffix ? `<i>${opts.suffix}</i>` : ''}</div>`;
+}
+
+function renderEditor(){
+  const p = cur(), ed = $('#editor');
+  if(!p){
+    ed.innerHTML = `<div class="card pad"><h2>No hay productos</h2><p class="muted">Pulsa <b>+ Producto</b> para crear tu primer escandallo.</p></div>`;
+    return;
+  }
+  if(isPack(p)) return renderPackEditor(p);
+  const mats = [...state.materials].sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  const matOpts = sel => `<option value="">— Elige material —</option>` + mats.map(m =>
+    `<option value="${m.id}" ${m.id === sel ? 'selected' : ''}>${esc(m.name) || '(sin nombre)'}</option>`).join('') +
+    (sel && !matById(sel) ? `<option value="${sel}" selected>⚠ Material eliminado</option>` : '');
+  const unitOpts = it => {
+    const m = matById(it.mat); const fam = m ? UNITS[m.unit].fam : (UNITS[it.unit]?.fam || 'ud');
+    const u = lineUnit(it);
+    return famUnits(fam).map(k => `<option ${k === u ? 'selected' : ''}>${k}</option>`).join('');
+  };
+
+  ed.innerHTML = `
+  <div class="card pad">
+    <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:10px">
+      <input class="title-input" data-f="name" value="${esc(p.name)}" placeholder="Nombre del producto" style="flex:1;min-width:200px" aria-label="Nombre del producto">
+      <div class="toolbar">
+        <button class="btn sm" data-act="print">🖨 Imprimir ficha</button>
+        <button class="btn sm" data-act="dup">Duplicar</button>
+        <button class="btn sm danger" data-act="del">Eliminar</button>
+      </div>
+    </div>
+    <div class="grid2" style="margin-top:12px">
+      <label class="f">Unidades por lote <span class="hint">Cuántas unidades salen de una tanda de producción</span>${numInput('batch', p.batch, {suffix:'ud', label:'Unidades por lote'})}</label>
+      <label class="f">Notas <textarea data-f="notes" rows="2" placeholder="Proveedor, receta, observaciones…">${esc(p.notes)}</textarea></label>
+    </div>
+  </div>
+
+  <div class="card pad">
+    <div class="sec-head"><h3>Materiales · por lote</h3><span class="sec-total" data-out="matB"></span></div>
+    ${state.materials.length ? `
+    <div class="lines">
+      ${p.items.length ? `<div class="line line-head"><span>Material</span><span style="text-align:right">Cantidad</span><span>Unidad</span><span style="text-align:right">Coste</span><span></span></div>` : ''}
+      ${p.items.map((it, i) => `
+        <div class="line mat">
+          <select data-f="items.${i}.mat" aria-label="Material">${matOpts(it.mat)}</select>
+          <input class="num" inputmode="decimal" data-f="items.${i}.qty" data-num value="${esc(show(it.qty))}" aria-label="Cantidad">
+          <select data-f="items.${i}.unit" aria-label="Unidad">${unitOpts(it)}</select>
+          <span class="cost" data-line="${i}"></span>
+          <button class="icon-btn" data-act="delItem" data-i="${i}" title="Quitar" aria-label="Quitar material">×</button>
+        </div>`).join('')}
+      ${p.items.length ? '' : `<div class="empty-note">Añade los materiales que usas en un lote.</div>`}
+    </div>
+    <div class="row" style="justify-content:space-between;margin-top:10px;flex-wrap:wrap">
+      <button class="btn sm" data-act="addItem">+ Añadir material</button>
+      <label class="row small muted" style="gap:6px">Merma / desperdicio
+        <span style="width:90px">${numInput('waste', p.waste, {suffix:'%', label:'Merma'})}</span></label>
+    </div>` : `
+    <div class="empty-note">Primero crea tus materiales en el catálogo. <button class="btn sm" data-act="goMat" style="margin-left:6px">Ir a Materiales</button></div>`}
+  </div>
+
+  <div class="card pad">
+    <div class="sec-head"><h3>Mano de obra · por lote</h3><span class="sec-total" data-out="laborB"></span></div>
+    <div class="grid3">
+      <label class="f">Horas ${numInput('hours', p.hours, {suffix:'h', label:'Horas'})}</label>
+      <label class="f">Minutos ${numInput('minutes', p.minutes, {suffix:'min', label:'Minutos'})}</label>
+      <label class="f">Precio por hora ${numInput('rate', p.rate, {suffix:'€/h', label:'Precio por hora'})}</label>
+    </div>
+  </div>
+
+  <div class="card pad">
+    <div class="sec-head"><h3>Packaging y envío · por unidad</h3><span class="sec-total" data-out="pack"></span></div>
+    <div class="lines">
+      ${p.pack.map((it, i) => `
+        <div class="line pack">
+          <input data-f="pack.${i}.name" value="${esc(it.name)}" placeholder="Ej. caja, etiqueta, envío…" aria-label="Concepto">
+          ${numInput(`pack.${i}.cost`, it.cost, {suffix:'€', label:'Coste por unidad'})}
+          <button class="icon-btn" data-act="delPack" data-i="${i}" title="Quitar" aria-label="Quitar concepto">×</button>
+        </div>`).join('')}
+      ${p.pack.length ? '' : `<div class="empty-note">Cajas, bolsas, etiquetas, gastos de envío… (coste por cada unidad).</div>`}
+    </div>
+    <button class="btn sm" data-act="addPack" style="margin-top:10px">+ Añadir concepto</button>
+  </div>
+
+  <div class="card pad">
+    <div class="sec-head"><h3>Gastos fijos</h3><span class="sec-total" data-out="fixed"></span></div>
+    <label class="check"><input type="checkbox" data-f="includeFixed" ${p.includeFixed ? 'checked' : ''}> Incluir la parte proporcional de gastos fijos</label>
+    <div class="muted small" style="margin-top:6px">${eur(fixedTotal())}/mes entre ${show(state.settings.unitsPerMonth)} unidades/mes = <b>${eurFine(fixedPerUnit())}</b> por unidad. <a href="#" data-act="goSet" style="color:var(--accent)">Editar en Ajustes</a></div>
+  </div>
+
+  <div class="card pad">
+    <div class="sec-head"><h3>Precio de venta</h3></div>
+    <div class="grid4">
+      <label class="f">Margen sobre PVP ${numInput('margin', p.margin, {suffix:'%', label:'Margen'})}</label>
+      <label class="f">Multiplicador ${numInput('mult', p.mult, {suffix:'×', label:'Multiplicador'})}</label>
+      <label class="f">IVA ${numInput('iva', p.iva, {suffix:'%', label:'IVA'})}</label>
+      <label class="f">Redondeo PVP
+        <select data-f="rounding">${ROUNDING.map(([v, t]) => `<option value="${v}" ${v === p.rounding ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    </div>
+    <div class="muted small" style="margin-top:8px">Margen y multiplicador están enlazados: cambia uno y el otro se ajusta. Un margen del 50 % equivale a ×2 sobre el coste.</div>
+  </div>`;
+  refreshComputed();
+}
+
+function setPath(obj, path, val){
+  const ks = path.split('.'); let o = obj;
+  for(let i = 0; i < ks.length - 1; i++) o = o[ks[i]];
+  o[ks[ks.length - 1]] = val;
+}
+
+$('#editor').addEventListener('input', e => {
+  const t = e.target, p = cur();
+  if(!p || !t.dataset.f || t.tagName === 'SELECT' || t.type === 'checkbox') return;
+  const f = t.dataset.f;
+  const v = t.hasAttribute('data-num') ? num(t.value) : t.value;
+  setPath(p, f, v);
+  if(f === 'margin'){
+    p.mode = 'margin';
+    p.mult = v < 100 ? +(1/(1 - v/100)).toFixed(3) : 0;
+    const o = $('#editor [data-f="mult"]'); if(o) o.value = v < 100 ? show(+p.mult.toFixed(2)) : '';
+  } else if(f === 'mult'){
+    p.mode = 'mult';
+    p.margin = v > 0 ? +((1 - 1/v) * 100).toFixed(2) : 0;
+    const o = $('#editor [data-f="margin"]'); if(o) o.value = show(+p.margin.toFixed(1));
+  }
+  p.updated = Date.now();
+  save(); refreshComputed();
+});
+$('#editor').addEventListener('change', e => {
+  const t = e.target, p = cur();
+  if(!p || !t.dataset.f) return;
+  if(t.type === 'checkbox'){ setPath(p, t.dataset.f, t.checked); }
+  else if(t.tagName === 'SELECT'){
+    setPath(p, t.dataset.f, t.value);
+    if(t.dataset.f === 'basis'){ p.updated = Date.now(); save(); renderEditor(); return; }
+    const m = t.dataset.f.match(/^items\.(\d+)\.mat$/);
+    if(m){ const mat = matById(t.value); if(mat) p.items[+m[1]].unit = mat.unit; save(); renderEditor(); renderResults(); renderPlist(); return; }
+  } else return;
+  p.updated = Date.now(); save(); refreshComputed();
+});
+$('#editor').addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if(!b) return;
+  const p = cur(); const act = b.dataset.act;
+  if(act === 'goMat'){ e.preventDefault(); setTab('materiales'); return; }
+  if(act === 'goSet'){ e.preventDefault(); setTab('ajustes'); return; }
+  if(!p) return;
+  if(act === 'addItem'){ p.items.push(isPack(p) ? {id:uid(), prod:'', qty:1} : {id:uid(), mat:'', qty:0, unit:'g'}); }
+  if(act === 'delItem'){ p.items.splice(+b.dataset.i, 1); }
+  if(act === 'addPack'){ p.pack.push({id:uid(), name:'', cost:0}); }
+  if(act === 'delPack'){ p.pack.splice(+b.dataset.i, 1); }
+  if(act === 'dup'){
+    const c = JSON.parse(JSON.stringify(p)); c.id = uid(); c.name = p.name + ' (copia)'; c.updated = Date.now();
+    const arr = isPack(p) ? state.packs : state.products;
+    arr.splice(arr.indexOf(p) + 1, 0, c); state.selected = c.id;
+  }
+  if(act === 'del'){
+    const used = isPack(p) ? [] : packsUsing(p.id);
+    const extra = used.length ? `\n\nOjo: está incluido en ${used.length} pack(s): ${used.map(k => k.name).join(', ')}.` : '';
+    if(!confirm(`¿Eliminar «${p.name}»? Esta acción no se puede deshacer.${extra}`)) return;
+    if(isPack(p)) state.packs = state.packs.filter(x => x !== p);
+    else state.products = state.products.filter(x => x !== p);
+    ensureSelected();
+  }
+  if(act === 'print'){ isPack(p) ? printPack(p) : printSheet(p); return; }
+  save(); renderProducts();
+  if(act === 'addItem'){ const s = document.querySelectorAll('#editor [data-f$=".mat"], #editor [data-f$=".prod"]'); s.length && s[s.length - 1].focus(); }
+  if(act === 'addPack'){ const s = document.querySelectorAll('#editor .line.pack input:not(.num)'); s.length && s[s.length - 1].focus(); }
+});
+
+function refreshComputed(){
+  const p = cur(); if(!p) return;
+  const c = calcAny(p);
+  p.items.forEach((it, i) => { const el = $(`#editor [data-line="${i}"]`); if(el) el.textContent = isPack(p) ? eurFine(packLine(it).cost) : eurFine(lineCost(it)); });
+  const out = isPack(p)
+    ? {itemsCost: eur(c.items), laborB: eur(c.labor), pack: eurFine(c.pack), sumGross: eur(c.sumGross)}
+    : {matB: eur(c.matB), laborB: eur(c.laborB), pack: eurFine(c.pack) + ' /ud', fixed: p.includeFixed ? eurFine(c.fixed) + ' /ud' : '—'};
+  document.querySelectorAll('#editor [data-out]').forEach(el => el.textContent = out[el.dataset.out] ?? '');
+  renderResults(); renderPlist();
+}
+
+function renderResults(){
+  const p = cur(), r = $('#results');
+  if(!p){ r.innerHTML = ''; r.classList.add('hidden'); return; }
+  r.classList.remove('hidden');
+  if(isPack(p)) return renderPackResults(p, r);
+  const c = calc(p);
+  const parts = [['Materiales', c.mat, '--c-mat'], ['Mano de obra', c.labor, '--c-lab'], ['Packaging y envío', c.pack, '--c-pack'], ['Gastos fijos', c.fixed, '--c-fix']];
+  const base = Math.max(c.net, c.cost) || 1;
+  const bar = parts.filter(x => x[1] > 0).map(([, v, col]) => `<div style="flex:${v/base};background:var(${col})"></div>`).join('') +
+    (c.profit > 0 ? `<div style="flex:${c.profit/base};background:var(--c-profit)"></div>` : '');
+  const warns = [];
+  if(c.cost <= 0) warns.push('Aún no hay costes: añade materiales, mano de obra o packaging.');
+  if(p.mode === 'margin' && num(p.margin) >= 100) warns.push('El margen sobre PVP debe ser menor que 100 %.');
+  if(c.profit < 0) warns.push('Con este precio pierdes dinero en cada unidad.');
+  if(p.items.some(it => it.mat && !matById(it.mat))) warns.push('Hay un material que ya no existe en el catálogo.');
+  if(p.items.some(it => !it.mat)) warns.push('Hay líneas de material sin elegir.');
+
+  r.innerHTML = `
+    <div class="pvp">
+      <div class="lbl">PVP recomendado (IVA incl.)</div>
+      <div class="big">${eur(c.gross)}</div>
+      <div class="muted small">${eur(c.net)} sin IVA · IVA ${pct(num(p.iva))}: ${eur(c.ivaAmt)}${p.rounding !== 'none' && isFinite(c.grossRaw) ? ` · antes de redondear ${eur(c.grossRaw)}` : ''}</div>
+      <div class="stack" aria-hidden="true">${bar}</div>
+      <div class="legend">${parts.filter(x => x[1] > 0).map(([n, , col]) => `<span style="--c:var(${col})">${n}</span>`).join('')}${c.profit > 0 ? `<span style="--c:var(--c-profit)">Beneficio</span>` : ''}</div>
+    </div>
+    <div class="pad">
+      <div class="kpis">
+        <div class="kpi"><div class="k">Beneficio / unidad</div><div class="v ${c.profit < 0 ? 'neg' : 'pos'}">${eur(c.profit)}</div></div>
+        <div class="kpi"><div class="k">Beneficio / lote (${c.batch} ud)</div><div class="v ${c.profit < 0 ? 'neg' : 'pos'}">${eur(c.profitBatch)}</div></div>
+        <div class="kpi"><div class="k">Margen real</div><div class="v">${pct(c.margin)}</div></div>
+        <div class="kpi"><div class="k">Multiplicador real</div><div class="v">${x(c.markup)}</div></div>
+      </div>
+      <h3 style="margin-top:18px">Escandallo</h3>
+      <table class="bd">
+        <tr><th>Concepto</th><th>Por unidad</th><th>Por lote</th></tr>
+        ${parts.map(([n, v, col]) => `<tr><td><span class="dot" style="background:var(${col})"></span>${n}</td><td>${eurFine(v)}</td><td>${eur(v * c.batch)}</td></tr>`).join('')}
+        <tr class="tot"><td>Coste total</td><td>${eurFine(c.cost)}</td><td>${eur(c.costBatch)}</td></tr>
+        <tr><td>PVP sin IVA</td><td>${eur(c.net)}</td><td>${eur(c.net * c.batch)}</td></tr>
+        <tr><td>PVP con IVA</td><td>${eur(c.gross)}</td><td>${eur(c.gross * c.batch)}</td></tr>
+      </table>
+      ${warns.map(w => `<div class="warn">${w}</div>`).join('')}
+    </div>`;
+}
+
+/* ---------- imprimir ficha ---------- */
+function printSheet(p){
+  const c = calc(p);
+  const rows = p.items.map(it => {
+    const m = matById(it.mat);
+    return `<tr><td>${esc(m ? m.name : '(material eliminado)')}</td><td>${show(it.qty)} ${lineUnit(it)}</td><td>${m ? eurFine(matPriceRef(m)) + '/' + REF[UNITS[m.unit].fam] : '—'}</td><td>${eurFine(lineCost(it))}</td></tr>`;
+  }).join('');
+  $('#print').innerHTML = `
+    <h1>${esc(p.name)}</h1>
+    <div class="meta">Ficha de escandallo · ${new Date().toLocaleDateString('es-ES', {day:'numeric', month:'long', year:'numeric'})} · Lote de ${c.batch} unidad${c.batch === 1 ? '' : 'es'}</div>
+    ${p.notes ? `<p>${esc(p.notes).replace(/\n/g, '<br>')}</p>` : ''}
+    <h2>Materiales (por lote)</h2>
+    <table><tr><th>Material</th><th>Cantidad</th><th>Precio</th><th>Coste</th></tr>${rows || '<tr><td colspan="4">—</td></tr>'}
+      ${num(p.waste) ? `<tr><td>Merma ${show(p.waste)} %</td><td></td><td></td><td>${eurFine(c.matB - c.matRaw)}</td></tr>` : ''}
+      <tr class="tot"><td>Total materiales</td><td></td><td></td><td>${eur(c.matB)}</td></tr></table>
+    <h2>Mano de obra (por lote)</h2>
+    <table><tr><th>Tiempo</th><th>Precio/hora</th><th>Coste</th></tr>
+      <tr><td>${show(p.hours)} h ${show(p.minutes)} min</td><td>${eur(num(p.rate))}</td><td>${eur(c.laborB)}</td></tr></table>
+    <h2>Packaging y envío (por unidad)</h2>
+    <table><tr><th>Concepto</th><th>Coste</th></tr>${p.pack.map(it => `<tr><td>${esc(it.name) || '—'}</td><td>${eurFine(num(it.cost))}</td></tr>`).join('') || '<tr><td colspan="2">—</td></tr>'}
+      <tr class="tot"><td>Total</td><td>${eurFine(c.pack)}</td></tr></table>
+    <h2>Resumen por unidad</h2>
+    <table><tr><th>Concepto</th><th>Por unidad</th><th>Por lote</th></tr>
+      <tr><td>Materiales</td><td>${eurFine(c.mat)}</td><td>${eur(c.matB)}</td></tr>
+      <tr><td>Mano de obra</td><td>${eurFine(c.labor)}</td><td>${eur(c.laborB)}</td></tr>
+      <tr><td>Packaging y envío</td><td>${eurFine(c.pack)}</td><td>${eur(c.pack * c.batch)}</td></tr>
+      <tr><td>Gastos fijos</td><td>${eurFine(c.fixed)}</td><td>${eur(c.fixed * c.batch)}</td></tr>
+      <tr class="tot"><td>Coste total</td><td>${eurFine(c.cost)}</td><td>${eur(c.costBatch)}</td></tr>
+      <tr><td>PVP sin IVA</td><td>${eur(c.net)}</td><td>${eur(c.net * c.batch)}</td></tr>
+      <tr><td>Beneficio</td><td>${eur(c.profit)}</td><td>${eur(c.profitBatch)}</td></tr>
+      <tr><td>Margen real / multiplicador</td><td>${pct(c.margin)}</td><td>${x(c.markup)}</td></tr></table>
+    <div class="pvpbox"><div>PVP (IVA ${show(p.iva)} % incluido)</div><div class="big">${eur(c.gross)}</div></div>`;
+  window.print();
+}
+
+/* ---------- PACKS ---------- */
+function priceFields(p){
+  const common = `
+      <label class="f">IVA del pack ${numInput('iva', p.iva, {suffix:'%', label:'IVA'})}</label>
+      <label class="f">Redondeo PVP
+        <select data-f="rounding">${ROUNDING.map(([v, t]) => `<option value="${v}" ${v === p.rounding ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
+  return p.basis === 'discount'
+    ? `<div class="grid3">
+        <label class="f">Descuento al cliente ${numInput('discount', p.discount, {suffix:'%', label:'Descuento'})}</label>${common}</div>
+       <div class="muted small" style="margin-top:8px">Suma de los PVPs por separado: <b data-out="sumGross"></b>. El pack se vende con este descuento.</div>`
+    : `<div class="grid4">
+        <label class="f">Margen sobre PVP ${numInput('margin', p.margin, {suffix:'%', label:'Margen'})}</label>
+        <label class="f">Multiplicador ${numInput('mult', p.mult, {suffix:'×', label:'Multiplicador'})}</label>${common}</div>
+       <div class="muted small" style="margin-top:8px">Margen y multiplicador se aplican sobre el coste total del pack.</div>`;
+}
+
+function renderPackEditor(p){
+  const ed = $('#editor');
+  const prods = [...state.products].sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  const prodOpts = sel => `<option value="">— Elige producto —</option>` + prods.map(x =>
+    `<option value="${x.id}" ${x.id === sel ? 'selected' : ''}>${esc(x.name) || '(sin nombre)'} · ${eur(calc(x).gross)}</option>`).join('') +
+    (sel && !prodById(sel) ? `<option value="${sel}" selected>⚠ Producto eliminado</option>` : '');
+
+  ed.innerHTML = `
+  <div class="card pad">
+    <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:10px">
+      <div class="row" style="flex:1;min-width:200px"><span class="badge">Pack</span>
+        <input class="title-input" data-f="name" value="${esc(p.name)}" placeholder="Nombre del pack" aria-label="Nombre del pack"></div>
+      <div class="toolbar">
+        <button class="btn sm" data-act="print">🖨 Imprimir ficha</button>
+        <button class="btn sm" data-act="dup">Duplicar</button>
+        <button class="btn sm danger" data-act="del">Eliminar</button>
+      </div>
+    </div>
+    <label class="f" style="margin-top:12px">Notas <textarea data-f="notes" rows="2" placeholder="Temporada, regalo, observaciones…">${esc(p.notes)}</textarea></label>
+  </div>
+
+  <div class="card pad">
+    <div class="sec-head"><h3>Productos incluidos · coste</h3><span class="sec-total" data-out="itemsCost"></span></div>
+    ${state.products.length ? `
+    <div class="lines">
+      ${p.items.length ? `<div class="line pk line-head"><span>Producto</span><span style="text-align:right">Cantidad</span><span style="text-align:right">Coste</span><span></span></div>` : ''}
+      ${p.items.map((it, i) => `
+        <div class="line pk">
+          <select data-f="items.${i}.prod" aria-label="Producto">${prodOpts(it.prod)}</select>
+          ${numInput(`items.${i}.qty`, it.qty, {suffix:'ud', label:'Cantidad'})}
+          <span class="cost" data-line="${i}"></span>
+          <button class="icon-btn" data-act="delItem" data-i="${i}" title="Quitar" aria-label="Quitar producto">×</button>
+        </div>`).join('')}
+      ${p.items.length ? '' : `<div class="empty-note">Añade los productos que forman el pack.</div>`}
+    </div>
+    <button class="btn sm" data-act="addItem" style="margin-top:10px">+ Añadir producto</button>
+    <div class="muted small" style="margin-top:8px">Se usa el coste por unidad de cada producto (materiales, mano de obra, packaging y gastos fijos). Si cambias un producto, el pack se actualiza solo.</div>
+    ` : `<div class="empty-note">Primero crea los productos sueltos con <b>+ Producto</b>.</div>`}
+  </div>
+
+  <div class="card pad">
+    <div class="sec-head"><h3>Montaje del pack</h3><span class="sec-total" data-out="laborB"></span></div>
+    <div class="grid3">
+      <label class="f">Horas ${numInput('hours', p.hours, {suffix:'h', label:'Horas'})}</label>
+      <label class="f">Minutos ${numInput('minutes', p.minutes, {suffix:'min', label:'Minutos'})}</label>
+      <label class="f">Precio por hora ${numInput('rate', p.rate, {suffix:'€/h', label:'Precio por hora'})}</label>
+    </div>
+  </div>
+
+  <div class="card pad">
+    <div class="sec-head"><h3>Packaging y envío del pack</h3><span class="sec-total" data-out="pack"></span></div>
+    <div class="lines">
+      ${p.pack.map((it, i) => `
+        <div class="line pack">
+          <input data-f="pack.${i}.name" value="${esc(it.name)}" placeholder="Ej. caja regalo, lazo, envío…" aria-label="Concepto">
+          ${numInput(`pack.${i}.cost`, it.cost, {suffix:'€', label:'Coste'})}
+          <button class="icon-btn" data-act="delPack" data-i="${i}" title="Quitar" aria-label="Quitar concepto">×</button>
+        </div>`).join('')}
+      ${p.pack.length ? '' : `<div class="empty-note">Caja regalo, lazo, tarjeta, envío… lo que se añade además del packaging de cada producto.</div>`}
+    </div>
+    <button class="btn sm" data-act="addPack" style="margin-top:10px">+ Añadir concepto</button>
+  </div>
+
+  <div class="card pad">
+    <div class="sec-head"><h3>Precio del pack</h3></div>
+    <label class="f" style="margin-bottom:12px;max-width:340px">Cómo calcular el precio
+      <select data-f="basis">
+        <option value="discount" ${p.basis === 'discount' ? 'selected' : ''}>Descuento sobre los PVPs por separado</option>
+        <option value="margin" ${p.basis !== 'discount' ? 'selected' : ''}>Margen sobre el coste del pack</option>
+      </select></label>
+    ${priceFields(p)}
+  </div>`;
+  refreshComputed();
+}
+
+function renderPackResults(p, r){
+  const c = calcPack(p);
+  const parts = [['Productos', c.items, '--c-mat'], ['Montaje', c.labor, '--c-lab'], ['Packaging del pack', c.pack, '--c-pack']];
+  const base = Math.max(c.net, c.cost) || 1;
+  const bar = parts.filter(x => x[1] > 0).map(([, v, col]) => `<div style="flex:${v/base};background:var(${col})"></div>`).join('') +
+    (c.profit > 0 ? `<div style="flex:${c.profit/base};background:var(--c-profit)"></div>` : '');
+  const warns = [];
+  if(!p.items.length) warns.push('Añade productos al pack.');
+  if(p.items.some(it => !it.prod)) warns.push('Hay líneas sin producto elegido.');
+  if(p.items.some(it => it.prod && !prodById(it.prod))) warns.push('Hay un producto que ya no existe.');
+  if(p.basis !== 'discount' && p.mode === 'margin' && num(p.margin) >= 100) warns.push('El margen sobre PVP debe ser menor que 100 %.');
+  if(c.profit < 0) warns.push('Con este precio pierdes dinero en cada pack.');
+  if(c.sumGross > 0 && c.saving < 0) warns.push('El pack sale más caro que comprar los productos por separado.');
+  const contents = p.items.filter(it => prodById(it.prod)).map(it => {
+    const pr = prodById(it.prod), l = packLine(it);
+    return `<tr><td>${esc(pr.name)} <span class="muted">×${show(it.qty)}</span></td><td>${eurFine(l.cost)}</td><td>${eur(l.gross)}</td></tr>`;
+  }).join('');
+
+  r.innerHTML = `
+    <div class="pvp">
+      <div class="lbl">PVP del pack (IVA incl.)</div>
+      <div class="big">${eur(c.gross)}</div>
+      <div class="muted small">${eur(c.net)} sin IVA · IVA ${pct(num(p.iva))}: ${eur(c.ivaAmt)}${p.rounding !== 'none' && isFinite(c.grossRaw) ? ` · antes de redondear ${eur(c.grossRaw)}` : ''}</div>
+      ${c.sumGross > 0 ? `<div class="small" style="margin-top:6px">Por separado: <s class="muted">${eur(c.sumGross)}</s> → el cliente ${c.saving >= 0 ? `ahorra <b class="pos">${eur(c.saving)}</b> (${pct(c.savingPct)})` : `paga <b class="neg">${eur(-c.saving)}</b> más`}</div>` : ''}
+      <div class="stack" aria-hidden="true">${bar}</div>
+      <div class="legend">${parts.filter(x => x[1] > 0).map(([n, , col]) => `<span style="--c:var(${col})">${n}</span>`).join('')}${c.profit > 0 ? `<span style="--c:var(--c-profit)">Beneficio</span>` : ''}</div>
+    </div>
+    <div class="pad">
+      <div class="kpis">
+        <div class="kpi"><div class="k">Beneficio / pack</div><div class="v ${c.profit < 0 ? 'neg' : 'pos'}">${eur(c.profit)}</div></div>
+        <div class="kpi"><div class="k">Si se venden sueltos</div><div class="v">${eur(c.sepProfit)}</div></div>
+        <div class="kpi"><div class="k">Margen real</div><div class="v">${pct(c.margin)}</div></div>
+        <div class="kpi"><div class="k">Multiplicador real</div><div class="v">${x(c.markup)}</div></div>
+      </div>
+      <h3 style="margin-top:18px">Contenido</h3>
+      <table class="bd">
+        <tr><th>Producto</th><th>Coste</th><th>PVP suelto</th></tr>
+        ${contents || '<tr><td colspan="3" class="muted">—</td></tr>'}
+      </table>
+      <h3 style="margin-top:18px">Escandallo del pack</h3>
+      <table class="bd">
+        ${parts.map(([n, v, col]) => `<tr><td><span class="dot" style="background:var(${col})"></span>${n}</td><td>${eurFine(v)}</td></tr>`).join('')}
+        <tr class="tot"><td>Coste total</td><td>${eurFine(c.cost)}</td></tr>
+        <tr><td>PVP sin IVA</td><td>${eur(c.net)}</td></tr>
+        <tr><td>PVP con IVA</td><td>${eur(c.gross)}</td></tr>
+      </table>
+      ${warns.map(w => `<div class="warn">${w}</div>`).join('')}
+    </div>`;
+}
+
+function printPack(p){
+  const c = calcPack(p);
+  const rows = p.items.map(it => {
+    const pr = prodById(it.prod), l = packLine(it);
+    return `<tr><td>${esc(pr ? pr.name : '(producto eliminado)')}</td><td>${show(it.qty)}</td><td>${eurFine(l.cost)}</td><td>${eur(l.gross)}</td></tr>`;
+  }).join('');
+  $('#print').innerHTML = `
+    <h1>${esc(p.name)}</h1>
+    <div class="meta">Ficha de pack · ${new Date().toLocaleDateString('es-ES', {day:'numeric', month:'long', year:'numeric'})}</div>
+    ${p.notes ? `<p>${esc(p.notes).replace(/\n/g, '<br>')}</p>` : ''}
+    <h2>Contenido</h2>
+    <table><tr><th>Producto</th><th>Cantidad</th><th>Coste</th><th>PVP suelto</th></tr>${rows || '<tr><td colspan="4">—</td></tr>'}
+      <tr class="tot"><td>Total</td><td></td><td>${eur(c.items)}</td><td>${eur(c.sumGross)}</td></tr></table>
+    <h2>Montaje y packaging del pack</h2>
+    <table><tr><th>Concepto</th><th>Coste</th></tr>
+      <tr><td>Montaje (${show(p.hours)} h ${show(p.minutes)} min × ${eur(num(p.rate))}/h)</td><td>${eur(c.labor)}</td></tr>
+      ${p.pack.map(it => `<tr><td>${esc(it.name) || '—'}</td><td>${eurFine(num(it.cost))}</td></tr>`).join('')}</table>
+    <h2>Resumen</h2>
+    <table><tr><th>Concepto</th><th>Importe</th></tr>
+      <tr><td>Coste productos</td><td>${eur(c.items)}</td></tr>
+      <tr><td>Montaje</td><td>${eur(c.labor)}</td></tr>
+      <tr><td>Packaging del pack</td><td>${eurFine(c.pack)}</td></tr>
+      <tr class="tot"><td>Coste total</td><td>${eur(c.cost)}</td></tr>
+      <tr><td>PVP sin IVA</td><td>${eur(c.net)}</td></tr>
+      <tr><td>Beneficio por pack</td><td>${eur(c.profit)}</td></tr>
+      <tr><td>Margen real / multiplicador</td><td>${pct(c.margin)} · ${x(c.markup)}</td></tr>
+      <tr><td>Ahorro para el cliente frente a PVPs sueltos</td><td>${eur(c.saving)} (${pct(c.savingPct)})</td></tr></table>
+    <div class="pvpbox"><div>PVP del pack (IVA ${show(p.iva)} % incluido)</div><div class="big">${eur(c.gross)}</div></div>`;
+  window.print();
+}
+
+/* ---------- COMPROBAR VENTA ---------- */
+const anyById = id => prodById(id) || state.packs.find(k => k.id === id);
+function checkLine(it, ivaIncl){
+  const p = anyById(it.ref); if(!p) return null;
+  const c = calcAny(p), iva = num(p.iva)/100, qty = num(it.qty), price = num(it.price);
+  const net = ivaIncl ? price/(1 + iva) : price;
+  const gross = ivaIncl ? price : price*(1 + iva);
+  const profit = net - c.cost;
+  return {p, c, qty, net, gross, profit, totalNet: net*qty, totalGross: gross*qty, totalCost: c.cost*qty,
+    totalProfit: profit*qty, margin: net > 0 ? profit/net*100 : NaN,
+    diff: (net - c.net)*qty, recProfit: c.profit*qty, minGross: c.cost*(1 + iva)};
+}
+function calcCheck(){
+  const k = state.check;
+  const lines = k.lines.map(it => checkLine(it, k.ivaIncl));
+  const ok = lines.filter(Boolean);
+  const sum = f => ok.reduce((s, l) => s + l[f], 0);
+  const extras = k.extras.reduce((s, e) => s + num(e.cost), 0);
+  const revNet = sum('totalNet'), revGross = sum('totalGross'), cost = sum('totalCost');
+  const profit = revNet - cost - extras;
+  return {lines, revNet, revGross, cost, extras, profit, margin: revNet > 0 ? profit/revNet*100 : NaN,
+    recProfit: sum('recProfit'), diff: sum('diff') - extras};
+}
+
+function renderCheck(){
+  const k = state.check;
+  const opts = sel => {
+    const o = x => `<option value="${x.id}" ${x.id === sel ? 'selected' : ''}>${esc(x.name) || '(sin nombre)'} · PVP ${eur(calcAny(x).gross)}</option>`;
+    const byName = arr => [...arr].sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    return `<option value="">— Elige producto o pack —</option>` +
+      (state.products.length ? `<optgroup label="Productos">${byName(state.products).map(o).join('')}</optgroup>` : '') +
+      (state.packs.length ? `<optgroup label="Packs">${byName(state.packs).map(o).join('')}</optgroup>` : '') +
+      (sel && !anyById(sel) ? `<option value="${sel}" selected>⚠ Eliminado</option>` : '');
+  };
+  const inp = (f, v, suf, lbl) => `<div class="suffix"><input class="num" inputmode="decimal" data-c="${f}" value="${esc(show(v))}" aria-label="${lbl}"><i>${suf}</i></div>`;
+
+  $('#chkEditor').innerHTML = `
+  <div class="card pad">
+    <div class="sec-head" style="flex-wrap:wrap">
+      <div><h2 style="margin:0">Comprobar una venta</h2>
+        <div class="muted small">Pon a qué precio has vendido y te digo cuánto has ganado de verdad.</div></div>
+      <button class="btn sm" data-cact="clear">Empezar de nuevo</button>
+    </div>
+    <div class="row" style="margin:6px 0 14px;flex-wrap:wrap">
+      <span class="small muted" style="font-weight:600">El precio que pongo es</span>
+      <div class="seg">
+        <button data-cact="iva1" class="${k.ivaIncl ? 'on' : ''}">con IVA</button>
+        <button data-cact="iva0" class="${k.ivaIncl ? '' : 'on'}">sin IVA</button>
+      </div>
+    </div>
+    ${state.products.length + state.packs.length ? `
+    <div class="lines">
+      <div class="line chk line-head"><span>Producto / pack</span><span style="text-align:right">Unidades</span><span style="text-align:right">Precio por unidad</span><span style="text-align:right">Ganancia</span><span></span></div>
+      ${k.lines.map((it, i) => `
+        <div class="line chk">
+          <select data-c="lines.${i}.ref" aria-label="Producto o pack">${opts(it.ref)}</select>
+          ${inp(`lines.${i}.qty`, it.qty, 'ud', 'Unidades')}
+          ${inp(`lines.${i}.price`, it.price, '€', 'Precio de venta por unidad')}
+          <span class="cost" data-cline="${i}"></span>
+          <button class="icon-btn" data-cact="delLine" data-i="${i}" aria-label="Quitar línea">×</button>
+        </div>`).join('')}
+    </div>
+    <button class="btn sm" data-cact="addLine" style="margin-top:10px">+ Añadir otro producto</button>
+    ` : `<div class="empty-note">Primero crea algún producto en la pestaña Productos.</div>`}
+  </div>
+
+  <div class="card pad">
+    <div class="sec-head"><h3>Gastos extra de esta venta</h3><span class="sec-total" data-cout="extras"></span></div>
+    <div class="lines">
+      ${k.extras.map((e, i) => `
+        <div class="line pack">
+          <input data-c="extras.${i}.name" value="${esc(e.name)}" placeholder="Ej. envío que pagué, comisión, regalo…" aria-label="Concepto">
+          ${inp(`extras.${i}.cost`, e.cost, '€', 'Importe')}
+          <button class="icon-btn" data-cact="delExtra" data-i="${i}" aria-label="Quitar gasto">×</button>
+        </div>`).join('')}
+      ${k.extras.length ? '' : `<div class="empty-note">Opcional: costes que solo tuvo esta venta (envío gratis, comisión de la plataforma, descuento en otro producto…).</div>`}
+    </div>
+    <button class="btn sm" data-cact="addExtra" style="margin-top:10px">+ Añadir gasto</button>
+  </div>`;
+  refreshCheck();
+}
+
+function refreshCheck(){
+  const k = state.check, r = calcCheck();
+  r.lines.forEach((l, i) => {
+    const el = document.querySelector(`[data-cline="${i}"]`);
+    if(el) el.innerHTML = l ? `<b class="${l.totalProfit < 0 ? 'neg' : 'pos'}">${eur(l.totalProfit)}</b>` : '<span class="muted">—</span>';
+  });
+  const ex = document.querySelector('[data-cout="extras"]'); if(ex) ex.textContent = r.extras ? eur(r.extras) : '';
+
+  const ok = r.lines.filter(Boolean);
+  const res = $('#chkResults');
+  if(!ok.length){
+    res.innerHTML = `<div class="pad"><h3>Resultado</h3><p class="muted">Elige un producto y escribe el precio al que lo vendiste.</p></div>`;
+    return;
+  }
+  const warns = [];
+  ok.forEach(l => { if(l.profit < 0) warns.push(`«${esc(l.p.name)}»: a ${eur(k.ivaIncl ? l.gross : l.net)} pierdes ${eur(-l.profit)} por unidad. El precio mínimo para no perder es ${eur(l.minGross)} con IVA.`); });
+
+  res.innerHTML = `
+    <div class="pvp">
+      <div class="lbl">Has ganado</div>
+      <div class="big ${r.profit < 0 ? 'neg' : 'pos'}">${eur(r.profit)}</div>
+      <div class="muted small">Cobrado ${eur(r.revGross)} con IVA (${eur(r.revNet)} sin IVA) · margen ${pct(r.margin)}</div>
+      <div class="small" style="margin-top:8px">Al PVP recomendado habrías ganado <b>${eur(r.recProfit)}</b>:
+        ${Math.abs(r.diff) < 0.005 ? 'lo mismo.' : r.diff < 0 ? `has ganado <b class="neg">${eur(-r.diff)} menos</b>.` : `has ganado <b class="pos">${eur(r.diff)} más</b>.`}</div>
+    </div>
+    <div class="pad">
+      <h3>Detalle</h3>
+      <table class="bd">
+        <tr><th>Producto</th><th>Vendido (sin IVA)</th><th>Coste</th><th>Ganancia</th></tr>
+        ${ok.map(l => `<tr><td>${esc(l.p.name)} <span class="muted">×${show(l.qty)}</span></td><td>${eur(l.totalNet)}</td><td>${eur(l.totalCost)}</td><td class="${l.totalProfit < 0 ? 'neg' : ''}">${eur(l.totalProfit)}</td></tr>`).join('')}
+        ${r.extras ? `<tr><td>Gastos extra</td><td></td><td>${eur(r.extras)}</td><td class="neg">−${eur(r.extras)}</td></tr>` : ''}
+        <tr class="tot"><td>Total</td><td>${eur(r.revNet)}</td><td>${eur(r.cost + r.extras)}</td><td>${eur(r.profit)}</td></tr>
+      </table>
+      <h3 style="margin-top:18px">Por unidad</h3>
+      <table class="bd">
+        <tr><th>Producto</th><th>Precio</th><th>Recomendado</th><th>Margen</th></tr>
+        ${ok.map(l => `<tr><td>${esc(l.p.name)}</td><td>${eur(k.ivaIncl ? l.gross : l.net)}</td><td>${eur(k.ivaIncl ? l.c.gross : l.c.net)}</td><td>${pct(l.margin)}</td></tr>`).join('')}
+      </table>
+      <div class="muted small" style="margin-top:6px">Precios ${k.ivaIncl ? 'con' : 'sin'} IVA. El IVA no es ganancia: se descuenta antes de calcular.</div>
+      ${warns.map(w => `<div class="warn">${w}</div>`).join('')}
+      <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border)">
+        ${k.applied
+          ? `<div class="small"><b class="pos">✓ Descontado del stock.</b> <span class="muted">Si cambias algo de la venta podrás volver a descontarla.</span></div>`
+          : `<button class="btn primary" data-cact="deduct" style="width:100%">Descontar esta venta del stock</button>
+             <div class="muted small" style="margin-top:6px">Resta las unidades vendidas del stock de cada producto (en los packs, los productos que llevan).</div>`}
+      </div>
+    </div>`;
+}
+
+$('#chkEditor').addEventListener('input', e => {
+  const t = e.target; if(!t.dataset.c || t.tagName === 'SELECT') return;
+  setPath(state.check, t.dataset.c, t.classList.contains('num') ? num(t.value) : t.value);
+  if(!t.dataset.c.startsWith('extras.')) state.check.applied = false;
+  save(); refreshCheck();
+});
+$('#chkResults').addEventListener('click', e => {
+  const b = e.target.closest('[data-cact="deduct"]'); if(!b) return;
+  const k = state.check, moves = new Map();
+  k.lines.forEach(it => {
+    const x = anyById(it.ref), q = num(it.qty); if(!x || q <= 0) return;
+    if(isPack(x)) x.items.forEach(pi => { if(prodById(pi.prod)) moves.set(pi.prod, (moves.get(pi.prod) || 0) + num(pi.qty) * q); });
+    else moves.set(x.id, (moves.get(x.id) || 0) + q);
+  });
+  if(!moves.size) return;
+  const list = [...moves].map(([id, q]) => ({p: prodById(id), q}));
+  const short = list.filter(l => num(l.p.stock) < l.q);
+  const msg = `Se descontará del stock:\n${list.map(l => `• ${l.p.name}: −${fmtQ(l.q)} ud (quedan ${fmtQ(num(l.p.stock) - l.q)})`).join('\n')}` +
+    (short.length ? `\n\nOjo: ${short.length === 1 ? 'un producto quedará' : 'algunos productos quedarán'} en negativo.` : '') + '\n\n¿Continuar?';
+  if(!confirm(msg)) return;
+  list.forEach(l => l.p.stock = num(l.p.stock) - l.q);
+  k.applied = true; save(); refreshCheck();
+  toast('Venta descontada del stock.');
+});
+$('#chkEditor').addEventListener('change', e => {
+  const t = e.target; if(!t.dataset.c || t.tagName !== 'SELECT') return;
+  setPath(state.check, t.dataset.c, t.value);
+  state.check.applied = false;
+  const m = t.dataset.c.match(/^lines\.(\d+)\.ref$/);
+  if(m){
+    const it = state.check.lines[+m[1]], p = anyById(t.value);
+    if(p && !num(it.price)){ const c = calcAny(p); it.price = +(state.check.ivaIncl ? c.gross : c.net).toFixed(2); }
+  }
+  save(); renderCheck();
+});
+$('#chkEditor').addEventListener('click', e => {
+  const b = e.target.closest('[data-cact]'); if(!b) return;
+  const k = state.check, a = b.dataset.cact;
+  if(a === 'addLine' || a === 'delLine' || a === 'clear') k.applied = false;
+  if(a === 'iva1' || a === 'iva0'){
+    const incl = a === 'iva1';
+    if(incl !== k.ivaIncl){
+      k.lines.forEach(it => { const p = anyById(it.ref); if(!p) return; const f = 1 + num(p.iva)/100; it.price = +(incl ? num(it.price)*f : num(it.price)/f).toFixed(4); });
+      k.ivaIncl = incl;
+    }
+  }
+  if(a === 'addLine') k.lines.push({id:uid(), ref:'', qty:1, price:0});
+  if(a === 'delLine'){ k.lines.splice(+b.dataset.i, 1); if(!k.lines.length) k.lines.push({id:uid(), ref:'', qty:1, price:0}); }
+  if(a === 'addExtra') k.extras.push({id:uid(), name:'', cost:0});
+  if(a === 'delExtra') k.extras.splice(+b.dataset.i, 1);
+  if(a === 'clear'){ state.check = newCheck(); state.check.ivaIncl = k.ivaIncl; }
+  save(); renderCheck();
+  if(a === 'addLine'){ const s = document.querySelectorAll('#chkEditor select'); s.length && s[s.length - 1].focus(); }
+  if(a === 'addExtra'){ const s = document.querySelectorAll('#chkEditor .line.pack input:not(.num)'); s.length && s[s.length - 1].focus(); }
+});
+
+/* ---------- STOCK ---------- */
+const fmtQ = n => (+n || 0).toLocaleString('es-ES', {maximumFractionDigits:3});
+let toastTimer;
+function toast(msg){
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 3200);
+}
+const isLow = x => num(x.minStock) > 0 && num(x.stock) <= num(x.minStock);
+const matUnitPrice = m => matPriceBase(m) * UNITS[m.unit].f;   // € por unidad de compra (kg, l, ud…)
+function packsPossible(k){
+  const its = k.items.filter(it => prodById(it.prod) && num(it.qty) > 0);
+  if(!its.length) return {n:0, by:null};
+  let best = Infinity, by = null;
+  its.forEach(it => { const p = prodById(it.prod); const n = Math.floor(Math.max(0, num(p.stock)) / num(it.qty)); if(n < best){ best = n; by = p; } });
+  return {n:best, by};
+}
+function materialsNeeded(p, lotes){
+  const need = new Map();
+  p.items.forEach(it => {
+    const m = matById(it.mat); if(!m) return;
+    const q = num(it.qty) * UNITS[lineUnit(it)].f / UNITS[m.unit].f * (1 + num(p.waste)/100) * lotes;
+    need.set(m.id, (need.get(m.id) || 0) + q);
+  });
+  return [...need].map(([id, q]) => ({m: matById(id), q}));
+}
+function produce(p, lotes){
+  const batch = Math.max(1, num(p.batch) || 1);
+  const need = materialsNeeded(p, lotes);
+  const short = need.filter(n => num(n.m.stock) < n.q - 1e-9);
+  if(short.length && !confirm(`No tienes suficiente material:\n${short.map(n => `• ${n.m.name}: necesitas ${fmtQ(n.q)} ${n.m.unit}, tienes ${fmtQ(n.m.stock)} ${n.m.unit}`).join('\n')}\n\n¿Producir igualmente? Esos materiales quedarán en negativo.`)) return false;
+  need.forEach(n => n.m.stock = +(num(n.m.stock) - n.q).toFixed(4));
+  p.stock = num(p.stock) + lotes * batch;
+  save();
+  toast(`+${fmtQ(lotes * batch)} ud de «${p.name}». Materiales descontados.`);
+  return true;
+}
+
+function renderStock(){
+  const P = state.products, K = state.packs, M = state.materials;
+  const valCost = P.reduce((s, p) => s + Math.max(0, num(p.stock)) * calc(p).cost, 0);
+  const valPvp = P.reduce((s, p) => s + Math.max(0, num(p.stock)) * calc(p).gross, 0);
+  const valMat = M.reduce((s, m) => s + Math.max(0, num(m.stock)) * matUnitPrice(m), 0);
+  const lows = P.filter(isLow).length + M.filter(isLow).length;
+  const inp = (key, v, lbl) => `<input class="num" inputmode="decimal" data-st="${key}" value="${esc(show(num(v)))}" aria-label="${lbl}">`;
+
+  $('#tab-stock').innerHTML = `
+  <div class="stock-kpis">
+    <div class="kpi"><div class="k">Productos en stock (a coste)</div><div class="v">${eur(valCost)}</div></div>
+    <div class="kpi"><div class="k">Productos en stock (a PVP)</div><div class="v">${eur(valPvp)}</div></div>
+    <div class="kpi"><div class="k">Materiales en stock</div><div class="v">${eur(valMat)}</div></div>
+    <div class="kpi"><div class="k">Por debajo del mínimo</div><div class="v ${lows ? 'neg' : 'pos'}">${lows}</div></div>
+  </div>
+
+  <div class="card pad" style="margin-bottom:16px">
+    <div class="sec-head"><div><h2 style="margin:0">Productos terminados</h2>
+      <div class="muted small">«Producir» suma las unidades del lote y descuenta los materiales que usa (con la merma).</div></div></div>
+    ${P.length ? `<div class="mat-scroll"><table class="st-table">
+      <tr><th>Producto</th><th class="r">Stock (ud)</th><th class="r">Mínimo</th><th class="r">Valor coste</th><th class="r">Valor PVP</th><th>Producir</th></tr>
+      ${P.map(p => { const c = calc(p); return `
+      <tr class="${isLow(p) ? 'low' : ''}">
+        <td><b>${esc(p.name) || '(sin nombre)'}</b>${isLow(p) ? '<span class="pill">Reponer</span>' : ''}<div class="muted small">Lote de ${fmtQ(Math.max(1, num(p.batch) || 1))} ud</div></td>
+        <td class="r">${inp(`p.${p.id}.stock`, p.stock, 'Stock')}</td>
+        <td class="r">${inp(`p.${p.id}.minStock`, p.minStock, 'Stock mínimo')}</td>
+        <td class="r">${eur(Math.max(0, num(p.stock)) * c.cost)}</td>
+        <td class="r">${eur(Math.max(0, num(p.stock)) * c.gross)}</td>
+        <td><div class="row" style="gap:6px"><input class="num" inputmode="decimal" data-lotes="${p.id}" value="1" style="width:56px" aria-label="Número de lotes"><span class="small muted">lote(s)</span>
+          <button class="btn sm" data-sact="produce" data-id="${p.id}">Producir</button></div></td>
+      </tr>`; }).join('')}
+    </table></div>` : `<div class="empty-note">Aún no hay productos.</div>`}
+  </div>
+
+  ${K.length ? `<div class="card pad" style="margin-bottom:16px">
+    <h2>Packs que puedes montar</h2>
+    <div class="muted small" style="margin-top:-6px;margin-bottom:10px">Según el stock de los productos que llevan. Al vender un pack en «Comprobar venta» se descuentan sus productos.</div>
+    <div class="mat-scroll"><table class="st-table">
+      <tr><th>Pack</th><th class="r">Se pueden montar</th><th>Limitado por</th></tr>
+      ${K.map(k => { const r = packsPossible(k); return `<tr><td><b>${esc(k.name) || '(sin nombre)'}</b></td><td class="r"><b>${r.n}</b></td><td class="muted small">${r.by ? esc(r.by.name) + ` (stock ${fmtQ(r.by.stock)})` : '—'}</td></tr>`; }).join('')}
+    </table></div>
+  </div>` : ''}
+
+  <div class="card pad">
+    <div class="sec-head"><div><h2 style="margin:0">Materiales</h2>
+      <div class="muted small">Cantidades en la unidad en la que compras cada material. «+ Envase» suma un envase completo.</div></div></div>
+    ${M.length ? `<div class="mat-scroll"><table class="st-table">
+      <tr><th>Material</th><th class="r">Stock</th><th class="r">Mínimo</th><th class="r">Valor</th><th></th></tr>
+      ${M.map(m => `
+      <tr class="${isLow(m) ? 'low' : ''}">
+        <td><b>${esc(m.name) || '(sin nombre)'}</b>${isLow(m) ? '<span class="pill">Reponer</span>' : ''}${num(m.stock) < 0 ? '<span class="pill">En negativo</span>' : ''}<div class="muted small">Envase: ${fmtQ(m.packQty)} ${m.unit} · ${eur(num(m.packPrice))}</div></td>
+        <td class="r"><div class="suffix" style="display:inline-block">${inp(`m.${m.id}.stock`, m.stock, 'Stock')}<i>${m.unit}</i></div></td>
+        <td class="r"><div class="suffix" style="display:inline-block">${inp(`m.${m.id}.minStock`, m.minStock, 'Stock mínimo')}<i>${m.unit}</i></div></td>
+        <td class="r">${eur(Math.max(0, num(m.stock)) * matUnitPrice(m))}</td>
+        <td><button class="btn sm" data-sact="buy" data-id="${m.id}">+ Envase</button></td>
+      </tr>`).join('')}
+    </table></div>` : `<div class="empty-note">Aún no hay materiales.</div>`}
+  </div>`;
+}
+$('#tab-stock').addEventListener('input', e => {
+  const t = e.target; if(!t.dataset.st) return;
+  const [kind, id, f] = t.dataset.st.split('.');
+  const obj = kind === 'p' ? prodById(id) : matById(id);
+  if(obj){ obj[f] = num(t.value); save(); }
+});
+$('#tab-stock').addEventListener('change', e => { if(e.target.dataset.st) renderStock(); });
+$('#tab-stock').addEventListener('click', e => {
+  const b = e.target.closest('[data-sact]'); if(!b) return;
+  if(b.dataset.sact === 'produce'){
+    const p = prodById(b.dataset.id);
+    const lotes = num(document.querySelector(`[data-lotes="${b.dataset.id}"]`).value);
+    if(!p || lotes <= 0) return;
+    if(produce(p, lotes)) renderStock();
+  }
+  if(b.dataset.sact === 'buy'){
+    const m = matById(b.dataset.id); if(!m) return;
+    m.stock = +(num(m.stock) + num(m.packQty)).toFixed(4); save(); renderStock();
+    toast(`+${fmtQ(m.packQty)} ${m.unit} de «${m.name}».`);
+  }
+});
+
+/* ---------- MATERIALES ---------- */
+function usedCount(id){ return state.products.filter(p => p.items.some(it => it.mat === id)).length; }
+function renderMaterials(focusId){
+  const t = $('#matTable');
+  if(!state.materials.length){
+    t.innerHTML = `<tr><td><div class="empty-note">Aún no hay materiales. Pulsa <b>+ Material</b> para añadir el primero.</div></td></tr>`;
+    return;
+  }
+  t.innerHTML = `<tr><th>Material</th><th>Se compra en</th><th class="r">Cantidad envase</th><th class="r">Precio envase</th><th class="r">Precio</th><th class="r">Usado en</th><th></th></tr>` +
+    state.materials.map(m => `
+    <tr data-id="${m.id}">
+      <td style="min-width:180px"><input data-mf="name" value="${esc(m.name)}" placeholder="Nombre del material" aria-label="Nombre"></td>
+      <td style="width:90px"><select data-mf="unit" aria-label="Unidad">${Object.keys(UNITS).map(u => `<option ${u === m.unit ? 'selected' : ''}>${u}</option>`).join('')}</select></td>
+      <td style="width:120px"><input class="num" inputmode="decimal" data-mf="packQty" value="${esc(show(m.packQty))}" aria-label="Cantidad del envase"></td>
+      <td style="width:130px"><div class="suffix"><input class="num" inputmode="decimal" data-mf="packPrice" value="${esc(show(m.packPrice))}" aria-label="Precio del envase"><i>€</i></div></td>
+      <td class="r" data-mout="${m.id}"></td>
+      <td class="r muted small">${usedCount(m.id)} prod.</td>
+      <td style="width:36px"><button class="icon-btn" data-act="delMat" title="Eliminar" aria-label="Eliminar material">×</button></td>
+    </tr>`).join('');
+  state.materials.forEach(updateMatOut);
+  if(focusId){ const i = t.querySelector(`tr[data-id="${focusId}"] input`); i && i.focus(); }
+}
+function updateMatOut(m){
+  const el = document.querySelector(`[data-mout="${m.id}"]`);
+  if(el) el.textContent = eurFine(matPriceRef(m)) + ' / ' + REF[UNITS[m.unit].fam];
+}
+$('#addMat').addEventListener('click', () => {
+  const m = {id:uid(), name:'', unit:'kg', packQty:1, packPrice:0};
+  state.materials.push(m); save(); renderMaterials(m.id);
+});
+$('#matTable').addEventListener('input', e => {
+  const t = e.target, tr = t.closest('tr[data-id]'); if(!tr || !t.dataset.mf) return;
+  const m = matById(tr.dataset.id); const f = t.dataset.mf;
+  m[f] = (f === 'packQty' || f === 'packPrice') ? num(t.value) : t.value;
+  save(); updateMatOut(m);
+});
+$('#matTable').addEventListener('change', e => {
+  const t = e.target, tr = t.closest('tr[data-id]'); if(!tr || t.dataset.mf !== 'unit') return;
+  const m = matById(tr.dataset.id); m.unit = t.value; save(); updateMatOut(m);
+});
+$('#matTable').addEventListener('click', e => {
+  const b = e.target.closest('[data-act="delMat"]'); if(!b) return;
+  const m = matById(b.closest('tr').dataset.id); const n = usedCount(m.id);
+  if(!confirm(n ? `«${m.name}» se usa en ${n} producto(s). Si lo eliminas, esos productos dejarán de contar su coste. ¿Eliminar igualmente?` : `¿Eliminar «${m.name || 'material'}»?`)) return;
+  state.materials = state.materials.filter(x => x !== m); save(); renderMaterials();
+});
+
+/* ---------- AJUSTES ---------- */
+function renderSettings(){
+  const s = state.settings;
+  $('#settings').innerHTML = `
+    <div class="card pad">
+      <h2>Valores por defecto</h2>
+      <p class="muted small" style="margin-top:-6px">Se aplican a los productos nuevos. Cada producto puede tener los suyos.</p>
+      <div class="grid3">
+        <label class="f">Precio por hora <div class="suffix"><input class="num" inputmode="decimal" data-s="hourlyRate" value="${esc(show(s.hourlyRate))}"><i>€/h</i></div></label>
+        <label class="f">IVA <div class="suffix"><input class="num" inputmode="decimal" data-s="iva" value="${esc(show(s.iva))}"><i>%</i></div></label>
+        <label class="f">Margen <div class="suffix"><input class="num" inputmode="decimal" data-s="margin" value="${esc(show(s.margin))}"><i>%</i></div></label>
+      </div>
+      <button class="btn sm" data-act="applyAll" style="margin-top:12px">Aplicar precio/hora e IVA a todos los productos</button>
+    </div>
+
+    <div class="card pad">
+      <h2>Gastos fijos mensuales</h2>
+      <p class="muted small" style="margin-top:-6px">Se reparten entre las unidades que fabricas al mes.</p>
+      <div class="lines" id="fixedList">
+        ${s.fixed.map((f, i) => `
+          <div class="fixed-line">
+            <input data-fx="${i}.name" value="${esc(f.name)}" placeholder="Concepto" aria-label="Concepto">
+            <div class="suffix"><input class="num" inputmode="decimal" data-fx="${i}.amount" value="${esc(show(f.amount))}" aria-label="Importe mensual"><i>€/mes</i></div>
+            <button class="icon-btn" data-act="delFixed" data-i="${i}" aria-label="Quitar gasto">×</button>
+          </div>`).join('')}
+      </div>
+      <button class="btn sm" data-act="addFixed" style="margin-top:10px">+ Añadir gasto</button>
+      <label class="f" style="margin-top:14px">Unidades que fabricas al mes (de todos los productos)
+        <div class="suffix" style="max-width:200px"><input class="num" inputmode="decimal" data-s="unitsPerMonth" value="${esc(show(s.unitsPerMonth))}"><i>ud</i></div></label>
+      <div class="stat"><span class="muted">Total <span data-fout="total"></span>/mes → por unidad</span><b data-fout="unit"></b></div>
+    </div>
+
+    <div class="card pad">
+      <h2>Copia de seguridad</h2>
+      <p class="muted small" style="margin-top:-6px">Los datos se guardan automáticamente en este navegador. Exporta una copia de vez en cuando por si borras el historial o cambias de ordenador.</p>
+      <div class="row" style="flex-wrap:wrap">
+        <button class="btn primary" data-act="export">⬇ Exportar copia</button>
+        <button class="btn" data-act="import">⬆ Importar copia</button>
+      </div>
+      <p class="muted small">${state.products.length} productos · ${state.packs.length} packs · ${state.materials.length} materiales</p>
+    </div>
+
+    <div class="card pad">
+      <h2>Borrar todo</h2>
+      <p class="muted small" style="margin-top:-6px">Elimina todos los productos, materiales y ajustes de este navegador y vuelve a los datos de ejemplo.</p>
+      <button class="btn danger" data-act="reset">Borrar todos los datos</button>
+    </div>`;
+  updateFixedOut();
+}
+function updateFixedOut(){
+  const a = document.querySelector('[data-fout="total"]'), b = document.querySelector('[data-fout="unit"]');
+  if(a) a.textContent = eur(fixedTotal());
+  if(b) b.textContent = eurFine(fixedPerUnit());
+}
+$('#settings').addEventListener('input', e => {
+  const t = e.target, s = state.settings;
+  if(t.dataset.s){ s[t.dataset.s] = num(t.value); }
+  else if(t.dataset.fx){ const [i, k] = t.dataset.fx.split('.'); s.fixed[+i][k] = k === 'amount' ? num(t.value) : t.value; }
+  else return;
+  save(); updateFixedOut();
+});
+$('#settings').addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if(!b) return;
+  const s = state.settings, act = b.dataset.act;
+  if(act === 'addFixed'){ s.fixed.push({id:uid(), name:'', amount:0}); save(); renderSettings(); const l = document.querySelectorAll('#fixedList input:not(.num)'); l.length && l[l.length - 1].focus(); }
+  if(act === 'delFixed'){ s.fixed.splice(+b.dataset.i, 1); save(); renderSettings(); }
+  if(act === 'applyAll'){
+    if(!confirm(`¿Poner ${eur(s.hourlyRate)}/h e IVA ${show(s.iva)} % en todos los productos?`)) return;
+    state.products.forEach(p => { p.rate = s.hourlyRate; p.iva = s.iva; }); save(); alert('Aplicado a todos los productos.');
+  }
+  if(act === 'export'){
+    const blob = new Blob([JSON.stringify(state, null, 2)], {type:'application/json'});
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = `calculadora-costes-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  if(act === 'import'){ $('#importFile').click(); }
+  if(act === 'reset'){
+    if(!confirm('¿Seguro que quieres borrar TODOS los datos? Exporta antes una copia si quieres conservarlos.')) return;
+    state = defaultState(); state.tab = 'ajustes'; save(); renderSettings();
+  }
+});
+$('#importFile').addEventListener('change', e => {
+  const file = e.target.files[0]; if(!file) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try{
+      const d = JSON.parse(r.result);
+      if(!valid(d)) throw new Error();
+      normalize(d);
+      if(!confirm(`La copia contiene ${d.products.length} productos, ${d.packs.length} packs y ${d.materials.length} materiales. Sustituirá los datos actuales. ¿Continuar?`)) return;
+      state = d; ensureSelected(); save(); setTab('productos');
+    }catch(err){ alert('El archivo no es una copia válida de la calculadora.'); }
+    finally{ e.target.value = ''; }
+  };
+  r.readAsText(file);
+});
+
+/* ---------- inicio ---------- */
+if(!storageOK) $('#storageBanner').classList.remove('hidden');
+ensureSelected();
+setTab(state.tab || 'productos');
+})();
+</script>
+</body>
+</html>
