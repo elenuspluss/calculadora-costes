@@ -76,6 +76,19 @@ label.f span.hint{font-weight:400}
 .plist li{padding:9px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;gap:8px}
 .plist li:hover{background:var(--surface2)}
 .plist li.on{background:var(--accent-weak)}
+.plist li.folder{align-items:center;gap:6px;font-weight:600;margin-top:2px}
+.plist li.folder b{flex:1}
+.plist li.folder .caret{width:12px;color:var(--muted);font-size:11px}
+.plist li.folder .cnt{font-size:12px}
+.plist li.in{padding-left:28px}
+.plist li.empty-f{padding-left:28px;color:var(--muted);font-size:12.5px;cursor:default;font-style:italic}
+.plist li.empty-f:hover{background:transparent}
+.fbtn{border:0;background:transparent;cursor:pointer;color:var(--muted);width:24px;height:24px;border-radius:6px;font-size:14px;line-height:1;flex:none;padding:0}
+.fbtn:hover{background:var(--surface);color:var(--text)}
+@media (hover:hover){ .plist li.folder .fbtn{opacity:0} .plist li.folder:hover .fbtn{opacity:1} }
+.mini{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;background:var(--accent-weak);color:var(--accent);padding:1px 5px;border-radius:5px;margin-right:6px;vertical-align:1px}
+.plist li.on .mini{background:var(--surface)}
+.add-folder{align-self:flex-start;font-size:13px;padding:2px 4px;color:var(--accent);font-weight:600}
 .plist li b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .plist li span{font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px;white-space:nowrap}
 .plist li.grp{cursor:default;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);padding:10px 10px 4px}
@@ -234,6 +247,7 @@ table.bd .dot{display:inline-block;width:8px;height:8px;border-radius:2px;margin
             <button class="btn" id="addPackBtn">+ Pack</button>
           </div>
           <input id="search" placeholder="Buscar producto…" autocomplete="off">
+          <button class="btn ghost add-folder" id="addFolder">+ Nueva carpeta</button>
         </div>
         <ul id="plist"></ul>
       </aside>
@@ -336,7 +350,7 @@ function defaultState(){
     pack:[{id:uid(), name:'Etiqueta', cost:0.25}, {id:uid(), name:'Caja + papel seda', cost:0.80}],
     includeFixed:true, mode:'margin', margin:60, mult:2.5, iva:21, rounding:'090', updated:Date.now()
   };
-  return {version:1, settings, materials:[cera, aceite, mecha, tarro], products:[ex], packs:[], check:newCheck(), selected:ex.id, tab:'productos'};
+  return {version:1, settings, materials:[cera, aceite, mecha, tarro], products:[ex], packs:[], groups:[], check:newCheck(), selected:ex.id, tab:'productos'};
 }
 
 function newPack(){
@@ -365,6 +379,7 @@ function load(){
 function valid(d){ return d && Array.isArray(d.products) && Array.isArray(d.materials) && d.settings; }
 function normalize(d){
   if(!Array.isArray(d.packs)) d.packs = [];
+  if(!Array.isArray(d.groups)) d.groups = [];
   if(!d.check) d.check = newCheck();
   return d;
 }
@@ -483,26 +498,74 @@ function renderProducts(){ renderPlist(); renderEditor(); renderResults(); }
 
 function renderPlist(){
   const q = $('#search').value.trim().toLowerCase();
-  const f = arr => arr.filter(p => p.name.toLowerCase().includes(q));
-  const li = p => `<li data-id="${p.id}" class="${p.id === state.selected ? 'on' : ''}"><b>${esc(p.name) || '<i>Sin nombre</i>'}</b><span>${eur(calcAny(p).gross)}</span></li>`;
-  const prods = f(state.products), packs = f(state.packs);
+  const items = [...state.products, ...state.packs].filter(p => p.name.toLowerCase().includes(q));
+  const li = (p, inside) => `<li data-id="${p.id}" class="${p.id === state.selected ? 'on' : ''}${inside ? ' in' : ''}"><b>${isPack(p) ? '<span class="mini">pack</span>' : ''}${esc(p.name) || '<i>Sin nombre</i>'}</b><span>${eur(calcAny(p).gross)}</span></li>`;
   let h = '';
-  if(prods.length) h += `<li class="grp">Productos</li>` + prods.map(li).join('');
-  if(packs.length) h += `<li class="grp">Packs</li>` + packs.map(li).join('');
+  state.groups.forEach(g => {
+    const its = items.filter(p => groupOf(p) === g.id);
+    if(q && !its.length) return;
+    const open = !!q || !g.collapsed;
+    h += `<li class="folder" data-gid="${g.id}"><span class="caret">${open ? '▾' : '▸'}</span><b>📁 ${esc(g.name) || 'Sin nombre'}</b><span class="cnt">${its.length}</span>` +
+      `<button class="fbtn" data-fact="ren" title="Renombrar carpeta" aria-label="Renombrar carpeta">✎</button>` +
+      `<button class="fbtn" data-fact="del" title="Eliminar carpeta" aria-label="Eliminar carpeta">×</button></li>`;
+    if(open) h += its.length ? its.map(p => li(p, true)).join('') : `<li class="empty-f">Carpeta vacía: elige esta carpeta en un producto</li>`;
+  });
+  const loose = items.filter(p => !groupOf(p));
+  if(loose.length){ if(state.groups.length) h += `<li class="grp">Sin carpeta</li>`; h += loose.map(p => li(p, false)).join(''); }
   $('#plist').innerHTML = h || `<li class="muted small" style="cursor:default">${state.products.length + state.packs.length ? 'Sin resultados' : 'Aún no hay productos'}</li>`;
 }
+const groupById = id => state.groups.find(g => g.id === id);
+const groupOf = p => (p.group && groupById(p.group)) ? p.group : '';
+function newGroup(){
+  const name = (prompt('Nombre de la carpeta:', '') || '').trim();
+  if(!name) return null;
+  const g = {id:uid(), name, collapsed:false}; state.groups.push(g); return g;
+}
+function groupSelect(p){
+  return `<label class="f" style="margin-top:12px;max-width:280px">Carpeta
+    <select data-f="group" aria-label="Carpeta">
+      <option value="">Sin carpeta</option>
+      ${state.groups.map(g => `<option value="${g.id}" ${g.id === groupOf(p) ? 'selected' : ''}>📁 ${esc(g.name)}</option>`).join('')}
+      <option value="__new">+ Nueva carpeta…</option>
+    </select></label>`;
+}
 $('#plist').addEventListener('click', e => {
+  const folder = e.target.closest('li.folder');
+  if(folder){
+    const g = groupById(folder.dataset.gid); if(!g) return;
+    const act = e.target.closest('[data-fact]')?.dataset.fact;
+    if(act === 'ren'){
+      const name = (prompt('Nuevo nombre de la carpeta:', g.name) || '').trim();
+      if(!name) return; g.name = name;
+    } else if(act === 'del'){
+      const n = [...state.products, ...state.packs].filter(p => p.group === g.id).length;
+      if(!confirm(`¿Eliminar la carpeta «${g.name}»?` + (n ? `\n\nSus ${n} producto(s) no se borran: pasan a «Sin carpeta».` : ''))) return;
+      [...state.products, ...state.packs].forEach(p => { if(p.group === g.id) p.group = ''; });
+      state.groups = state.groups.filter(x => x !== g);
+    } else {
+      if($('#search').value.trim()) return;
+      g.collapsed = !g.collapsed;
+    }
+    save(); renderPlist(); if(act) renderEditor();
+    return;
+  }
   const li = e.target.closest('li[data-id]'); if(!li) return;
   state.selected = li.dataset.id; save(); renderProducts();
 });
 $('#search').addEventListener('input', renderPlist);
+$('#addFolder').addEventListener('click', () => { if(newGroup()){ save(); renderPlist(); renderEditor(); } });
+// Lo nuevo se crea en la misma carpeta que el producto abierto
+function openGroupFor(item){
+  item.group = groupOf(cur() || {});
+  const g = groupById(item.group); if(g) g.collapsed = false;
+}
 $('#addProd').addEventListener('click', () => {
-  const p = newProduct(); state.products.unshift(p); state.selected = p.id; $('#search').value = '';
+  const p = newProduct(); openGroupFor(p); state.products.unshift(p); state.selected = p.id; $('#search').value = '';
   save(); renderProducts();
   const t = $('#editor .title-input'); if(t){ t.focus(); t.select(); }
 });
 $('#addPackBtn').addEventListener('click', () => {
-  const k = newPack(); state.packs.unshift(k); state.selected = k.id; $('#search').value = '';
+  const k = newPack(); openGroupFor(k); state.packs.unshift(k); state.selected = k.id; $('#search').value = '';
   save(); renderProducts();
   const t = $('#editor .title-input'); if(t){ t.focus(); t.select(); }
 });
@@ -542,6 +605,7 @@ function renderEditor(){
       <label class="f">Unidades por lote <span class="hint">Cuántas unidades salen de una tanda de producción</span>${numInput('batch', p.batch, {suffix:'ud', label:'Unidades por lote'})}</label>
       <label class="f">Notas <textarea data-f="notes" rows="2" placeholder="Proveedor, receta, observaciones…">${esc(p.notes)}</textarea></label>
     </div>
+    ${groupSelect(p)}
   </div>
 
   <div class="card pad">
@@ -639,6 +703,12 @@ $('#editor').addEventListener('change', e => {
   if(!p || !t.dataset.f) return;
   if(t.type === 'checkbox'){ setPath(p, t.dataset.f, t.checked); }
   else if(t.tagName === 'SELECT'){
+    if(t.dataset.f === 'group'){
+      if(t.value === '__new'){ const g = newGroup(); p.group = g ? g.id : groupOf(p); }
+      else p.group = t.value;
+      const g = groupById(p.group); if(g) g.collapsed = false;
+      p.updated = Date.now(); save(); renderPlist(); renderEditor(); return;
+    }
     setPath(p, t.dataset.f, t.value);
     if(t.dataset.f === 'basis'){ p.updated = Date.now(); save(); renderEditor(); return; }
     const m = t.dataset.f.match(/^items\.(\d+)\.mat$/);
@@ -800,6 +870,7 @@ function renderPackEditor(p){
       </div>
     </div>
     <label class="f" style="margin-top:12px">Notas <textarea data-f="notes" rows="2" placeholder="Temporada, regalo, observaciones…">${esc(p.notes)}</textarea></label>
+    ${groupSelect(p)}
   </div>
 
   <div class="card pad">
