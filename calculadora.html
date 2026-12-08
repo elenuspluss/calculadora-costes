@@ -429,7 +429,22 @@ function roundPrice(g, r){
     default:    return g;
   }
 }
+const isDigital = p => !!p && p.kind === 'digital';
+/* Producto digital: sin materiales ni stock. El precio lo pones tú; solo hay costes por venta opcionales. */
+function calcDigital(p){
+  const iva = num(p.iva) / 100;
+  const gross = num(p.price);
+  const net = gross / (1 + iva);
+  const fee = gross * num(p.feePct) / 100;
+  const pack = p.pack.reduce((s, it) => s + num(it.cost), 0);
+  const cost = fee + pack;
+  const profit = net - cost;
+  return {batch:1, matRaw:0, matB:0, mat:0, laborB:0, labor:0, pack, fee, fixed:0, cost, costBatch:cost,
+    net, ivaAmt: gross - net, gross, grossRaw: gross, profit, profitBatch: profit,
+    margin: net > 0 ? profit/net*100 : NaN, markup: cost > 0 ? net/cost : NaN};
+}
 function calc(p){
+  if(isDigital(p)) return calcDigital(p);
   const batch = Math.max(1, num(p.batch) || 1);
   const matRaw = p.items.reduce((s, it) => s + lineCost(it), 0);
   const matB = matRaw * (1 + num(p.waste)/100);
@@ -499,7 +514,7 @@ function renderProducts(){ renderPlist(); renderEditor(); renderResults(); }
 function renderPlist(){
   const q = $('#search').value.trim().toLowerCase();
   const items = [...state.products, ...state.packs].filter(p => p.name.toLowerCase().includes(q));
-  const li = (p, inside) => `<li data-id="${p.id}" class="${p.id === state.selected ? 'on' : ''}${inside ? ' in' : ''}"><b>${isPack(p) ? '<span class="mini">pack</span>' : ''}${esc(p.name) || '<i>Sin nombre</i>'}</b><span>${eur(calcAny(p).gross)}</span></li>`;
+  const li = (p, inside) => `<li data-id="${p.id}" class="${p.id === state.selected ? 'on' : ''}${inside ? ' in' : ''}"><b>${isPack(p) ? '<span class="mini">pack</span>' : isDigital(p) ? '<span class="mini">digital</span>' : ''}${esc(p.name) || '<i>Sin nombre</i>'}</b><span>${eur(calcAny(p).gross)}</span></li>`;
   let h = '';
   state.groups.forEach(g => {
     const its = items.filter(p => groupOf(p) === g.id);
@@ -581,6 +596,7 @@ function renderEditor(){
     return;
   }
   if(isPack(p)) return renderPackEditor(p);
+  if(isDigital(p)) return renderDigitalEditor(p);
   const mats = [...state.materials].sort((a, b) => a.name.localeCompare(b.name, 'es'));
   const matOpts = sel => `<option value="">— Elige material —</option>` + mats.map(m =>
     `<option value="${m.id}" ${m.id === sel ? 'selected' : ''}>${esc(m.name) || '(sin nombre)'}</option>`).join('') +
@@ -601,6 +617,7 @@ function renderEditor(){
         <button class="btn sm danger" data-act="del">Eliminar</button>
       </div>
     </div>
+    ${kindToggle(p)}
     <div class="grid2" style="margin-top:12px">
       <label class="f">Unidades por lote <span class="hint">Cuántas unidades salen de una tanda de producción</span>${numInput('batch', p.batch, {suffix:'ud', label:'Unidades por lote'})}</label>
       <label class="f">Notas <textarea data-f="notes" rows="2" placeholder="Proveedor, receta, observaciones…">${esc(p.notes)}</textarea></label>
@@ -721,6 +738,14 @@ $('#editor').addEventListener('click', e => {
   const p = cur(); const act = b.dataset.act;
   if(act === 'goMat'){ e.preventDefault(); setTab('materiales'); return; }
   if(act === 'goSet'){ e.preventDefault(); setTab('ajustes'); return; }
+  if(act === 'kind' && p && !isPack(p)){
+    const k = b.dataset.kind; if(k === (p.kind || 'physical')) return;
+    if(k === 'digital'){
+      if(!(num(p.price) > 0)){ const g = calc(p).gross; p.price = isFinite(g) && g > 0 ? +g.toFixed(2) : 0; }
+      if(p.feePct == null) p.feePct = 0;
+    }
+    p.kind = k; p.updated = Date.now(); save(); renderProducts(); return;
+  }
   if(!p) return;
   if(act === 'addItem'){ p.items.push(isPack(p) ? {id:uid(), prod:'', qty:1} : {id:uid(), mat:'', qty:0, unit:'g'}); }
   if(act === 'delItem'){ p.items.splice(+b.dataset.i, 1); }
@@ -739,7 +764,7 @@ $('#editor').addEventListener('click', e => {
     else state.products = state.products.filter(x => x !== p);
     ensureSelected();
   }
-  if(act === 'print'){ isPack(p) ? printPack(p) : printSheet(p); return; }
+  if(act === 'print'){ isPack(p) ? printPack(p) : isDigital(p) ? printDigital(p) : printSheet(p); return; }
   save(); renderProducts();
   if(act === 'addItem'){ const s = document.querySelectorAll('#editor [data-f$=".mat"], #editor [data-f$=".prod"]'); s.length && s[s.length - 1].focus(); }
   if(act === 'addPack'){ const s = document.querySelectorAll('#editor .line.pack input:not(.num)'); s.length && s[s.length - 1].focus(); }
@@ -751,6 +776,7 @@ function refreshComputed(){
   p.items.forEach((it, i) => { const el = $(`#editor [data-line="${i}"]`); if(el) el.textContent = isPack(p) ? eurFine(packLine(it).cost) : eurFine(lineCost(it)); });
   const out = isPack(p)
     ? {itemsCost: eur(c.items), laborB: eur(c.labor), pack: eurFine(c.pack), sumGross: eur(c.sumGross)}
+    : isDigital(p) ? {net: eur(c.net), fees: c.cost ? eurFine(c.cost) + ' /venta' : ''}
     : {matB: eur(c.matB), laborB: eur(c.laborB), pack: eurFine(c.pack) + ' /ud', fixed: p.includeFixed ? eurFine(c.fixed) + ' /ud' : '—'};
   document.querySelectorAll('#editor [data-out]').forEach(el => el.textContent = out[el.dataset.out] ?? '');
   renderResults(); renderPlist();
@@ -761,6 +787,7 @@ function renderResults(){
   if(!p){ r.innerHTML = ''; r.classList.add('hidden'); return; }
   r.classList.remove('hidden');
   if(isPack(p)) return renderPackResults(p, r);
+  if(isDigital(p)) return renderDigitalResults(p, r);
   const c = calc(p);
   const parts = [['Materiales', c.mat, '--c-mat'], ['Mano de obra', c.labor, '--c-lab'], ['Packaging y envío', c.pack, '--c-pack'], ['Gastos fijos', c.fixed, '--c-fix']];
   const base = Math.max(c.net, c.cost) || 1;
@@ -831,6 +858,111 @@ function printSheet(p){
       <tr><td>PVP sin IVA</td><td>${eur(c.net)}</td><td>${eur(c.net * c.batch)}</td></tr>
       <tr><td>Beneficio</td><td>${eur(c.profit)}</td><td>${eur(c.profitBatch)}</td></tr>
       <tr><td>Margen real / multiplicador</td><td>${pct(c.margin)}</td><td>${x(c.markup)}</td></tr></table>
+    <div class="pvpbox"><div>PVP (IVA ${show(p.iva)} % incluido)</div><div class="big">${eur(c.gross)}</div></div>`;
+  window.print();
+}
+
+/* ---------- PRODUCTOS DIGITALES ---------- */
+function kindToggle(p){
+  const k = p.kind || 'physical';
+  return `<div class="row" style="margin-top:10px;flex-wrap:wrap">
+    <span class="small muted" style="font-weight:600">Tipo</span>
+    <div class="seg">
+      <button data-act="kind" data-kind="physical" class="${k === 'physical' ? 'on' : ''}">📦 Físico</button>
+      <button data-act="kind" data-kind="digital" class="${k === 'digital' ? 'on' : ''}">💻 Digital</button>
+    </div>
+    ${k === 'digital' ? '<span class="small muted">Sin materiales ni stock: pones tú el precio.</span>' : ''}
+  </div>`;
+}
+
+function renderDigitalEditor(p){
+  if(!Array.isArray(p.pack)) p.pack = [];
+  $('#editor').innerHTML = `
+  <div class="card pad">
+    <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:10px">
+      <input class="title-input" data-f="name" value="${esc(p.name)}" placeholder="Nombre del producto" style="flex:1;min-width:200px" aria-label="Nombre del producto">
+      <div class="toolbar">
+        <button class="btn sm" data-act="print">🖨 Imprimir ficha</button>
+        <button class="btn sm" data-act="dup">Duplicar</button>
+        <button class="btn sm danger" data-act="del">Eliminar</button>
+      </div>
+    </div>
+    ${kindToggle(p)}
+    <label class="f" style="margin-top:12px">Notas <textarea data-f="notes" rows="2" placeholder="Formato, enlace de descarga, plataforma…">${esc(p.notes)}</textarea></label>
+    ${groupSelect(p)}
+  </div>
+
+  <div class="card pad">
+    <div class="sec-head"><h3>Precio de venta</h3><span class="sec-total"><span data-out="net"></span> <span class="muted small">sin IVA</span></span></div>
+    <div class="grid2">
+      <label class="f">PVP (IVA incluido) ${numInput('price', p.price, {suffix:'€', label:'Precio de venta con IVA'})}</label>
+      <label class="f">IVA ${numInput('iva', p.iva, {suffix:'%', label:'IVA'})}</label>
+    </div>
+  </div>
+
+  <div class="card pad">
+    <div class="sec-head"><h3>Costes por venta · opcional</h3><span class="sec-total" data-out="fees"></span></div>
+    <div class="muted small" style="margin:-4px 0 10px">Si vendes en una plataforma (Etsy, Gumroad, Hotmart…) pon aquí su comisión para ver lo que te queda de verdad. Si no, déjalo en 0.</div>
+    <label class="f" style="max-width:220px">Comisión de la plataforma ${numInput('feePct', p.feePct, {suffix:'%', label:'Comisión en porcentaje'})}</label>
+    <div class="lines" style="margin-top:10px">
+      ${p.pack.map((it, i) => `
+        <div class="line pack">
+          <input data-f="pack.${i}.name" value="${esc(it.name)}" placeholder="Ej. comisión fija por venta, pasarela de pago…" aria-label="Concepto">
+          ${numInput(`pack.${i}.cost`, it.cost, {suffix:'€', label:'Coste por venta'})}
+          <button class="icon-btn" data-act="delPack" data-i="${i}" title="Quitar" aria-label="Quitar concepto">×</button>
+        </div>`).join('')}
+    </div>
+    <button class="btn sm" data-act="addPack" style="margin-top:10px">+ Añadir coste fijo por venta</button>
+  </div>`;
+  refreshComputed();
+}
+
+function renderDigitalResults(p, r){
+  const c = calcDigital(p);
+  const warns = [];
+  if(!(c.gross > 0)) warns.push('Pon el precio al que lo vendes.');
+  if(c.profit < 0) warns.push('Con este precio las comisiones son mayores que lo que cobras.');
+  r.innerHTML = `
+    <div class="pvp">
+      <div class="lbl">PVP (IVA incl.)</div>
+      <div class="big">${eur(c.gross)}</div>
+      <div class="muted small">${eur(c.net)} sin IVA · IVA ${pct(num(p.iva))}: ${eur(c.ivaAmt)}</div>
+    </div>
+    <div class="pad">
+      <div class="kpis">
+        <div class="kpi"><div class="k">Te queda por venta</div><div class="v ${c.profit < 0 ? 'neg' : 'pos'}">${eur(c.profit)}</div></div>
+        <div class="kpi"><div class="k">Margen</div><div class="v">${pct(c.margin)}</div></div>
+      </div>
+      <h3 style="margin-top:18px">Por cada venta</h3>
+      <table class="bd">
+        <tr><td>Cobras (con IVA)</td><td>${eur(c.gross)}</td></tr>
+        <tr><td>IVA (a Hacienda)</td><td>−${eur(c.ivaAmt)}</td></tr>
+        ${c.fee ? `<tr><td>Comisión ${pct(num(p.feePct))}</td><td>−${eurFine(c.fee)}</td></tr>` : ''}
+        ${p.pack.filter(it => num(it.cost)).map(it => `<tr><td>${esc(it.name) || 'Coste por venta'}</td><td>−${eurFine(num(it.cost))}</td></tr>`).join('')}
+        <tr class="tot"><td>Te queda</td><td>${eur(c.profit)}</td></tr>
+      </table>
+      <h3 style="margin-top:18px">Si vendes…</h3>
+      <table class="bd">
+        <tr><th>Ventas</th><th>Te queda</th></tr>
+        ${[10, 50, 100].map(n => `<tr><td>${n}</td><td>${eur(c.profit * n)}</td></tr>`).join('')}
+      </table>
+      ${warns.map(w => `<div class="warn">${w}</div>`).join('')}
+    </div>`;
+}
+
+function printDigital(p){
+  const c = calcDigital(p);
+  $('#print').innerHTML = `
+    <h1>${esc(p.name)}</h1>
+    <div class="meta">Producto digital · ${new Date().toLocaleDateString('es-ES', {day:'numeric', month:'long', year:'numeric'})}</div>
+    ${p.notes ? `<p>${esc(p.notes).replace(/\n/g, '<br>')}</p>` : ''}
+    <h2>Por cada venta</h2>
+    <table><tr><th>Concepto</th><th>Importe</th></tr>
+      <tr><td>PVP con IVA</td><td>${eur(c.gross)}</td></tr>
+      <tr><td>IVA ${show(p.iva)} %</td><td>−${eur(c.ivaAmt)}</td></tr>
+      ${c.fee ? `<tr><td>Comisión ${show(p.feePct)} %</td><td>−${eurFine(c.fee)}</td></tr>` : ''}
+      ${p.pack.map(it => `<tr><td>${esc(it.name) || '—'}</td><td>−${eurFine(num(it.cost))}</td></tr>`).join('')}
+      <tr class="tot"><td>Te queda</td><td>${eur(c.profit)}</td></tr></table>
     <div class="pvpbox"><div>PVP (IVA ${show(p.iva)} % incluido)</div><div class="big">${eur(c.gross)}</div></div>`;
   window.print();
 }
@@ -1015,10 +1147,14 @@ function checkLine(it, ivaIncl){
   const c = calcAny(p), iva = num(p.iva)/100, qty = num(it.qty), price = num(it.price);
   const net = ivaIncl ? price/(1 + iva) : price;
   const gross = ivaIncl ? price : price*(1 + iva);
-  const profit = net - c.cost;
-  return {p, c, qty, net, gross, profit, totalNet: net*qty, totalGross: gross*qty, totalCost: c.cost*qty,
+  // En digitales la comisión depende del precio al que vendiste
+  const fpct = isDigital(p) ? num(p.feePct)/100 : 0;
+  const cost = isDigital(p) ? gross*fpct + c.pack : c.cost;
+  const profit = net - cost;
+  const minGross = isDigital(p) ? (1/(1 + iva) - fpct > 0 ? c.pack / (1/(1 + iva) - fpct) : NaN) : c.cost*(1 + iva);
+  return {p, c, qty, net, gross, profit, totalNet: net*qty, totalGross: gross*qty, totalCost: cost*qty,
     totalProfit: profit*qty, margin: net > 0 ? profit/net*100 : NaN,
-    diff: (net - c.net)*qty, recProfit: c.profit*qty, minGross: c.cost*(1 + iva)};
+    diff: (profit - c.profit)*qty, recProfit: c.profit*qty, minGross};
 }
 function calcCheck(){
   const k = state.check;
@@ -1130,7 +1266,7 @@ function refreshCheck(){
       </table>
       <div class="muted small" style="margin-top:6px">Precios ${k.ivaIncl ? 'con' : 'sin'} IVA. El IVA no es ganancia: se descuenta antes de calcular.</div>
       ${warns.map(w => `<div class="warn">${w}</div>`).join('')}
-      <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border)">
+      <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border)${ok.some(l => !isDigital(l.p)) ? '' : ';display:none'}">
         ${k.applied
           ? `<div class="small"><b class="pos">✓ Descontado del stock.</b> <span class="muted">Si cambias algo de la venta podrás volver a descontarla.</span></div>`
           : `<button class="btn primary" data-cact="deduct" style="width:100%">Descontar esta venta del stock</button>
@@ -1150,7 +1286,8 @@ $('#chkResults').addEventListener('click', e => {
   const k = state.check, moves = new Map();
   k.lines.forEach(it => {
     const x = anyById(it.ref), q = num(it.qty); if(!x || q <= 0) return;
-    if(isPack(x)) x.items.forEach(pi => { if(prodById(pi.prod)) moves.set(pi.prod, (moves.get(pi.prod) || 0) + num(pi.qty) * q); });
+    if(isDigital(x)) return;   // los digitales no tienen stock
+    if(isPack(x)) x.items.forEach(pi => { const pr = prodById(pi.prod); if(pr && !isDigital(pr)) moves.set(pi.prod, (moves.get(pi.prod) || 0) + num(pi.qty) * q); });
     else moves.set(x.id, (moves.get(x.id) || 0) + q);
   });
   if(!moves.size) return;
@@ -1205,7 +1342,7 @@ function toast(msg){
 const isLow = x => num(x.minStock) > 0 && num(x.stock) <= num(x.minStock);
 const matUnitPrice = m => matPriceBase(m) * UNITS[m.unit].f;   // € por unidad de compra (kg, l, ud…)
 function packsPossible(k){
-  const its = k.items.filter(it => prodById(it.prod) && num(it.qty) > 0);
+  const its = k.items.filter(it => prodById(it.prod) && !isDigital(prodById(it.prod)) && num(it.qty) > 0);
   if(!its.length) return {n:0, by:null};
   let best = Infinity, by = null;
   its.forEach(it => { const p = prodById(it.prod); const n = Math.floor(Math.max(0, num(p.stock)) / num(it.qty)); if(n < best){ best = n; by = p; } });
@@ -1233,7 +1370,7 @@ function produce(p, lotes){
 }
 
 function renderStock(){
-  const P = state.products, K = state.packs, M = state.materials;
+  const P = state.products.filter(p => !isDigital(p)), K = state.packs, M = state.materials;
   const valCost = P.reduce((s, p) => s + Math.max(0, num(p.stock)) * calc(p).cost, 0);
   const valPvp = P.reduce((s, p) => s + Math.max(0, num(p.stock)) * calc(p).gross, 0);
   const valMat = M.reduce((s, m) => s + Math.max(0, num(m.stock)) * matUnitPrice(m), 0);
